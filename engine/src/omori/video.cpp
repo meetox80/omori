@@ -620,7 +620,7 @@ bool movie_covers_screen() { return st().movie && st().movie->player && st().mov
 void render_movie_overlay() {
     if (!movie_covers_screen()) return;
     int x0 = (int)images::OFFSET_X, y0 = (int)images::OFFSET_Y;
-    int w = (int)std::lround(640 * images::SCALE), h = (int)std::lround(480 * images::SCALE);
+    int w = (int)std::lround(640 * images::SCALE_X), h = (int)std::lround(480 * images::SCALE_Y);
     gfx::set_scissor(x0, y0, w, h);
     gfx::fill((float)x0, (float)y0, (float)(x0 + w), (float)(y0 + h), 0xFF000000u, gfx::Blend::Copy);
     const Header& hd = st().movie->hdr;

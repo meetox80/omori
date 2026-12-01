@@ -1227,8 +1227,9 @@ void blit(const Image* img, float srcx, float srcy, float srcw, float srch, floa
     float x0 = sx(dx), y0 = sy(dy);
     float x1 = sx(dx + srcw * scalex), y1 = sy(dy + srch * scaley);
     float pw = std::fabs(x1 - x0), ph = std::fabs(y1 - y0);
-    float tw = srcw * img->fx, th = srch * img->fy;
-    bool unscaled = std::fabs(pw - tw) < 0.05f && std::fabs(ph - th) < 0.05f;
+    float kx = span_x(img), ky = span_y(img);
+    float tw = srcw * img->fx * kx, th = srch * img->fy * ky;
+    bool unscaled = std::fabs(pw - tw) < 0.05f * kx && std::fabs(ph - th) < 0.05f * ky;
     bool smooth = true;
     if (unscaled) {
         float rx = std::round(x0), ry = std::round(y0);

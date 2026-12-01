@@ -228,8 +228,8 @@ void render_object(DisplayObject& obj, const RenderState& rs) {
 void screen_point(const Mat& m, double lx, double ly, float& sx, float& sy) {
     float wx, wy;
     m.apply((float)lx, (float)ly, wx, wy);
-    sx = wx * (float)S + (float)images::OFFSET_X;
-    sy = wy * (float)S + (float)images::OFFSET_Y;
+    sx = wx * (float)SX + (float)images::OFFSET_X;
+    sy = wy * (float)SY + (float)images::OFFSET_Y;
 }
 
 gfx::Blend blend_of(int mode) {
@@ -253,8 +253,9 @@ static void draw_chunks(Image* img, double sx, double sy, double sw, double sh, 
         screen_point(m, 0, 0, x0, y0);
         screen_point(m, sw, sh, x1, y1);
         float pw = std::fabs(x1 - x0), ph = std::fabs(y1 - y0);
-        float tw = tx1 - tx0, th = ty1 - ty0;
-        bool unscaled = std::fabs(pw - tw) < 0.05f && std::fabs(ph - th) < 0.05f;
+        float ex = render::span_x(img), ey = render::span_y(img);
+        float tw = (tx1 - tx0) * ex, th = (ty1 - ty0) * ey;
+        bool unscaled = std::fabs(pw - tw) < 0.05f * ex && std::fabs(ph - th) < 0.05f * ey;
         bool sm = smooth;
         if (unscaled) {
             float rx = std::round(x0), ry = std::round(y0);
@@ -531,7 +532,8 @@ void TilingSprite::render(const RenderState& rs) {
             if (ox < 0) ox += fw;
             if (oy < 0) oy += fh;
             const Mat& w = rs.world;
-            if (w.axis_aligned() && std::fabs(std::fabs(w.a) * S - img->fx) < 0.01f && std::fabs(std::fabs(w.d) * S - img->fy) < 0.01f) {
+            if (w.axis_aligned() && std::fabs(std::fabs(w.a) * SX - img->fx * render::span_x(img)) < 0.01f &&
+                std::fabs(std::fabs(w.d) * SY - img->fy * render::span_y(img)) < 0.01f) {
                 ox = std::round(ox * img->fx) / img->fx;
                 oy = std::round(oy * img->fy) / img->fy;
             }

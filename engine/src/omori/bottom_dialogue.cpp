@@ -151,9 +151,9 @@ double width_of(int size, const std::string& s) { return g2d::measure_text(face(
 
 double line_h(int size) { return size + 8; }
 
-double snap_up(double v) { return std::ceil(v * g2d::S - 0.001) / g2d::S; }
+double snap_up(double v) { return std::ceil(v * g2d::SY - 0.001) / g2d::SY; }
 
-double snap(double v) { return std::round(v * g2d::S) / g2d::S; }
+double snap(double v) { return std::round(v * g2d::SY) / g2d::SY; }
 
 size_t skip_escape(const std::string& s, size_t i) {
     i++;
@@ -469,7 +469,7 @@ void track_choices() {
 void handle_touch() {
     int tx = 0, ty = 0;
     bool now = plat::touch(tx, ty);
-    double ly = ty / images::SCALE;
+    double ly = ty / gfx::BOTTOM_SCALE;
     if (g.swallow) {
         if (!now) g.swallow = false;
         return;

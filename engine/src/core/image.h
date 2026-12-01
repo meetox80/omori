@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -32,7 +33,8 @@ struct Image {
 
 namespace images {
 
-constexpr float SCALE = profile::SCALE;
+constexpr float SCALE_X = profile::SCALE_X;
+constexpr float SCALE_Y = profile::SCALE_Y;
 constexpr float OFFSET_X = profile::OFFSET_X;
 constexpr float OFFSET_Y = profile::OFFSET_Y;
 
@@ -76,8 +78,10 @@ bool logical_size_path(const std::string& rel, int& w, int& h);
 
 namespace render {
 
-inline float sx(float x) { return x * images::SCALE + images::OFFSET_X; }
-inline float sy(float y) { return y * images::SCALE + images::OFFSET_Y; }
+inline float sx(float x) { return x * images::SCALE_X + images::OFFSET_X; }
+inline float sy(float y) { return y * images::SCALE_Y + images::OFFSET_Y; }
+inline float span_x(const Image* img) { return std::fmax(1.0f, std::round(images::SCALE_X / img->fx)); }
+inline float span_y(const Image* img) { return std::fmax(1.0f, std::round(images::SCALE_Y / img->fy)); }
 
 void blit(const Image* img, float srcx, float srcy, float srcw, float srch, float dx, float dy, float scalex, float scaley, uint32_t color,
           gfx::Blend blend = gfx::Blend::Normal);

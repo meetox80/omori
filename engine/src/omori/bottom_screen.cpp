@@ -588,7 +588,7 @@ void tap_empty() {
 void handle_touch() {
     int tx = 0, ty = 0;
     bool now = plat::touch(tx, ty);
-    double lx = tx / images::SCALE, ly = ty / images::SCALE;
+    double lx = tx / gfx::BOTTOM_SCALE, ly = ty / gfx::BOTTOM_SCALE;
     if (now && !g_down) {
         g_press = hit_test(lx, ly);
     } else if (now && g_down) {
@@ -823,8 +823,8 @@ void render_bottom() {
         rs.clip = true;
         rs.cx0 = (int)images::OFFSET_X;
         rs.cy0 = (int)images::OFFSET_Y;
-        rs.cx1 = (int)images::OFFSET_X + (int)std::lround(640 * images::SCALE);
-        rs.cy1 = (int)images::OFFSET_Y + (int)std::lround(480 * images::SCALE);
+        rs.cx1 = (int)images::OFFSET_X + (int)std::lround(640 * images::SCALE_X);
+        rs.cy1 = (int)images::OFFSET_Y + (int)std::lround(480 * images::SCALE_Y);
         gfx::set_scissor(rs.cx0, rs.cy0, rs.cx1 - rs.cx0, rs.cy1 - rs.cy0);
         if (g_talk) dialogue::render(rs);
         else if (g_mode == Mode::Title) g_version->render(rs);

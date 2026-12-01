@@ -293,8 +293,8 @@ static g2d::RenderState root_state() {
     rs.clip = true;
     rs.cx0 = (int)images::OFFSET_X;
     rs.cy0 = (int)images::OFFSET_Y;
-    rs.cx1 = (int)images::OFFSET_X + (int)std::lround(640 * images::SCALE);
-    rs.cy1 = (int)images::OFFSET_Y + (int)std::lround(480 * images::SCALE);
+    rs.cx1 = (int)images::OFFSET_X + (int)std::lround(640 * images::SCALE_X);
+    rs.cy1 = (int)images::OFFSET_Y + (int)std::lround(480 * images::SCALE_Y);
     return rs;
 }
 

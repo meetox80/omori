@@ -15,7 +15,8 @@ using gfx::Surface;
 
 static const uint32_t BLACK = 0xFF000000u;
 static const uint32_t WHITE = 0xFFFFFFFFu;
-static const real S = images::SCALE;
+using core::SX;
+using core::SY;
 static const uint32_t PROTECT[3] = {0x00FFFF00u, 0x00FF00FFu, 0x0000FFFFu};
 
 static void destroy_texture(gfx::Texture*& t) {
@@ -141,7 +142,7 @@ void RgbSplitFx::render(const Frame& f, const g2d::RenderState& rs, const core::
         real y0 = std::max<real>(b.y0, f.py(-oy)), y1 = std::min<real>(b.y1, f.py(f.h - oy));
         if (x1 <= x0 || y1 <= y0) continue;
         gfx::set_color_mask(PROTECT[c]);
-        real sx = ox * S, sy = oy * S;
+        real sx = ox * SX, sy = oy * SY;
         bool frac = std::fabs(sx - std::round(sx)) > 1e-3 || std::fabs(sy - std::round(sy)) > 1e-3;
         core::blit(src, x0 + sx, y0 + sy, x1 + sx, y1 + sy, x0, y0, x1, y1, WHITE, blend, frac);
     }
@@ -156,7 +157,7 @@ void PixelateFx::cells(gfx::Texture* src, const Box& b, Blend blend) {
     int i0 = (int)std::floor(lx0 / sx), i1 = (int)std::ceil(lx1 / sx);
     int j0 = (int)std::floor(ly0 / sy), j1 = (int)std::ceil(ly1 / sy);
     const int TW = gfx::HALF_W - 2, TH = gfx::HALF_H - 2;
-    real cw = sx * S, chh = sy * S;
+    real cw = sx * SX, chh = sy * SY;
     for (int tj = j0; tj < j1; tj += TH) {
         for (int ti = i0; ti < i1; ti += TW) {
             int nx = std::min(TW, i1 - ti), ny = std::min(TH, j1 - tj);
@@ -251,7 +252,7 @@ void AdjustmentFx::render(const Frame& f, const g2d::RenderState& rs, const core
     color_pass(f, rs, draw, [&]() { passes(f.box); });
 }
 
-std::vector<core::Tap> MotionBlurFx::tap_list(real scale) const {
+std::vector<core::Tap> MotionBlurFx::tap_list(real kx, real ky) const {
     std::vector<core::Tap> taps;
     int ks = kernel_size;
     int k = ks - 1;
@@ -260,7 +261,7 @@ std::vector<core::Tap> MotionBlurFx::tap_list(real scale) const {
     taps.push_back(core::Tap{0, 0, 1.0 / ks});
     for (int i = 0; i < k; i++) {
         real t = (real)i / k + off;
-        taps.push_back(core::Tap{velocity[0] * t * scale, velocity[1] * t * scale, 1.0 / ks});
+        taps.push_back(core::Tap{velocity[0] * t * kx, velocity[1] * t * ky, 1.0 / ks});
     }
     return taps;
 }
@@ -271,7 +272,7 @@ void MotionBlurFx::render(const Frame& f, const g2d::RenderState& rs, const core
         draw(rs);
         gfx::Texture* g = gfx::grab_screen();
         core::scissor(b);
-        core::draw_taps(g, b, b, tap_list(S), 1.0);
+        core::draw_taps(g, b, b, tap_list(SX, SY), 1.0);
         core::restore_scissor(rs);
         return;
     }
@@ -281,7 +282,7 @@ void MotionBlurFx::render(const Frame& f, const g2d::RenderState& rs, const core
         return;
     }
     Box hb = core::layers_half(f, rs, draw);
-    std::vector<core::Tap> taps = tap_list(S * 0.5);
+    std::vector<core::Tap> taps = tap_list(SX * 0.5, SY * 0.5);
     gfx::set_target(Surface::Half2);
     gfx::reset_scissor();
     core::draw_taps(gfx::surface_texture(Surface::Half1), hb, hb, taps, 1.0);
@@ -607,12 +608,12 @@ void GlowFx::render(const Frame& f, const g2d::RenderState& rs, const core::Draw
         den += distance - r;
     }
     real sigma = den > 0 ? std::sqrt(num / den * 0.5) : 0.0;
-    real sh = sigma * S * 0.5;
+    real shx = sigma * SX * 0.5, shy = sigma * SY * 0.5;
     Box ring = core::expand(hb, 1);
     gfx::set_target(Surface::Half2);
     gfx::reset_scissor();
     core::blit_box(gfx::surface_texture(Surface::Half1), ring, WHITE, Blend::Copy);
-    core::gaussian_half(Surface::Half2, Surface::Grab, hb, sh, sh);
+    core::gaussian_half(Surface::Half2, Surface::Grab, hb, shx, shy);
     real gc[3] = {((color >> 16) & 255) / 255.0, ((color >> 8) & 255) / 255.0, (color & 255) / 255.0};
     auto add_colored = [&](Surface src, real strength) {
         real rem = strength;
@@ -681,7 +682,7 @@ void EmbossFx::render(const Frame& f, const g2d::RenderState& rs, const core::Dr
 }
 
 static void hatch_lines(const Frame& f, int sign, real shift) {
-    real h = 1.0 / S;
+    real h = 1.0 / SY;
     std::vector<gfx::Vertex> v;
     real span = f.w + f.h + 20;
     for (real c = -span; c <= span; c += 10.0) {
@@ -822,7 +823,7 @@ void AsciiFx::render(const Frame& f, const g2d::RenderState& rs, const core::Dra
     draw(rs);
     gfx::Texture* src = gfx::grab_screen();
     const int G = 32;
-    real sz = size, cw = sz * S;
+    real sz = size, cw = sz * SX, chh = sz * SY;
     real lx0 = core::logic_x(b.x0), lx1 = core::logic_x(b.x1), ly0 = core::logic_y(b.y0), ly1 = core::logic_y(b.y1);
     int i0 = (int)std::floor(lx0 / sz), i1 = (int)std::ceil(lx1 / sz), j0 = (int)std::floor(ly0 / sz), j1 = (int)std::ceil(ly1 / sz);
     const int TW = gfx::HALF_W - 2, TH = gfx::HALF_H - 2;
@@ -832,10 +833,10 @@ void AsciiFx::render(const Frame& f, const g2d::RenderState& rs, const core::Dra
         for (int ti = i0; ti < i1; ti += TW) {
             int nx = std::min(TW, i1 - ti), ny = std::min(TH, j1 - tj);
             Box hb{1, 1, 1 + nx, 1 + ny};
-            real u0 = core::phys_x(ti * sz) - 0.5 * cw, v0 = core::phys_y(tj * sz) - 0.5 * cw;
+            real u0 = core::phys_x(ti * sz) - 0.5 * cw, v0 = core::phys_y(tj * sz) - 0.5 * chh;
             gfx::set_target(Surface::Half0);
             gfx::reset_scissor();
-            core::blit(src, u0, v0, u0 + nx * cw, v0 + ny * cw, 1, 1, 1 + nx, 1 + ny, WHITE, Blend::Copy, true);
+            core::blit(src, u0, v0, u0 + nx * cw, v0 + ny * chh, 1, 1, 1 + nx, 1 + ny, WHITE, Blend::Copy, true);
             gfx::set_target(Surface::Half1);
             gfx::reset_scissor();
             core::fill(hb, BLACK, Blend::Copy);
@@ -974,7 +975,7 @@ void OldFilmFx::passes(const Frame& f) {
         }
         gfx::draw_triangles(column_, v.data(), (int)v.size(), brighten ? Blend::MulAdd : Blend::MulSrc, false);
     }
-    if (noise > 0 && noise_size > 0) core::draw_noise(b, noise, seed, noise_size * S, f.px(0), f.py(0));
+    if (noise > 0 && noise_size > 0) core::draw_noise(b, noise, seed, noise_size * SX, noise_size * SY, f.px(0), f.py(0));
 }
 
 void OldFilmFx::render(const Frame& f, const g2d::RenderState& rs, const core::DrawFn& draw) {

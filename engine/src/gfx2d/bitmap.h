@@ -10,7 +10,8 @@
 
 namespace g2d {
 
-constexpr float S = images::SCALE;
+constexpr float SX = images::SCALE_X;
+constexpr float SY = images::SCALE_Y;
 
 struct Canvas {
     int lw = 0, lh = 0;

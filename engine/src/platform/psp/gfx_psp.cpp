@@ -586,7 +586,7 @@ void begin_frame(uint32_t clear_color) {
     sceGuClearColor(clear_color);
     if (!g_border.empty()) {
         int x0 = (int)profile::OFFSET_X, y0 = (int)profile::OFFSET_Y;
-        sceGuScissor(x0, y0, (int)(640 * profile::SCALE + 0.5f), (int)(480 * profile::SCALE + 0.5f));
+        sceGuScissor(x0, y0, (int)(640 * profile::SCALE_X + 0.5f), (int)(480 * profile::SCALE_Y + 0.5f));
         sceGuClear(GU_COLOR_BUFFER_BIT);
     }
     sceGuScissor(0, 0, SCREEN_W, SCREEN_H);

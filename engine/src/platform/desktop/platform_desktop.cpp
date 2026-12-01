@@ -31,9 +31,13 @@ const uint32_t* bottom_framebuffer();
 
 namespace plat {
 
-constexpr int BOTTOM_W = 320;
-constexpr int BOTTOM_X = (gfx::SCREEN_W - BOTTOM_W) / 2;
+constexpr int BOTTOM_W = gfx::BOTTOM_W;
+constexpr int VIEW_W = (int)(gfx::SCREEN_W * profile::SCALE_Y / profile::SCALE_X);
 constexpr int VIEW_H = profile::BOTTOM_SCREEN ? gfx::SCREEN_H * 2 : gfx::SCREEN_H;
+constexpr int BOTTOM_X = (VIEW_W - BOTTOM_W) / 2;
+constexpr int BOTTOM_SPAN = (int)(profile::SCALE_X / gfx::BOTTOM_SCALE + 0.5f);
+constexpr int BOTTOM_SRC_X = (gfx::SCREEN_W - BOTTOM_W * BOTTOM_SPAN) / 2;
+constexpr int SHOT_BOTTOM_X = (gfx::SCREEN_W - BOTTOM_W) / 2;
 
 static Options g_opt;
 static bool g_running = true;
@@ -64,11 +68,11 @@ bool init(int argc, char** argv) {
         return false;
     }
     if (!g_opt.headless) {
-        g_window = SDL_CreateWindow("omori", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, gfx::SCREEN_W * g_opt.scale,
+        g_window = SDL_CreateWindow("omori", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, VIEW_W * g_opt.scale,
                                     VIEW_H * g_opt.scale, SDL_WINDOW_RESIZABLE);
         g_renderer = SDL_CreateRenderer(g_window, -1, SDL_RENDERER_ACCELERATED | (g_opt.fast ? 0 : SDL_RENDERER_PRESENTVSYNC));
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
-        SDL_RenderSetLogicalSize(g_renderer, gfx::SCREEN_W, VIEW_H);
+        SDL_RenderSetLogicalSize(g_renderer, VIEW_W, VIEW_H);
         g_screen = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, gfx::SCREEN_W, gfx::SCREEN_H);
         if (profile::BOTTOM_SCREEN)
             g_bottom = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, BOTTOM_W, gfx::SCREEN_H);
@@ -191,16 +195,35 @@ size_t heap_limit() { return 0; }
 
 void set_low_memory_handler(void (*)()) {}
 
+static std::vector<uint32_t> bottom_view() {
+    std::vector<uint32_t> out((size_t)BOTTOM_W * gfx::SCREEN_H);
+    const uint32_t* src = gfx::bottom_framebuffer();
+    for (int y = 0; y < gfx::SCREEN_H; y++) {
+        const uint32_t* row = src + (size_t)y * gfx::SCREEN_W + BOTTOM_SRC_X;
+        for (int x = 0; x < BOTTOM_W; x++) {
+            uint32_t sum[4] = {0, 0, 0, 0};
+            for (int k = 0; k < BOTTOM_SPAN; k++) {
+                uint32_t p = row[x * BOTTOM_SPAN + k];
+                for (int c = 0; c < 4; c++) sum[c] += (p >> (c * 8)) & 255;
+            }
+            uint32_t v = 0;
+            for (int c = 0; c < 4; c++) v |= ((sum[c] + BOTTOM_SPAN / 2) / BOTTOM_SPAN) << (c * 8);
+            out[(size_t)y * BOTTOM_W + x] = v;
+        }
+    }
+    return out;
+}
+
 static void write_shot(uint64_t frame) {
     std::string path = testing::shot_path(g_opt, frame, "png");
     const char* name = path.c_str();
     std::vector<uint32_t> px((size_t)gfx::SCREEN_W * VIEW_H, 0xFF000000u);
     std::copy(gfx::framebuffer(), gfx::framebuffer() + gfx::SCREEN_W * gfx::SCREEN_H, px.begin());
     if (profile::BOTTOM_SCREEN) {
-        const uint32_t* bottom = gfx::bottom_framebuffer();
+        std::vector<uint32_t> bottom = bottom_view();
         for (int y = 0; y < gfx::SCREEN_H; y++)
-            std::copy(bottom + (size_t)y * gfx::SCREEN_W + BOTTOM_X, bottom + (size_t)y * gfx::SCREEN_W + BOTTOM_X + BOTTOM_W,
-                      px.begin() + (size_t)(gfx::SCREEN_H + y) * gfx::SCREEN_W + BOTTOM_X);
+            std::copy(bottom.begin() + (size_t)y * BOTTOM_W, bottom.begin() + (size_t)(y + 1) * BOTTOM_W,
+                      px.begin() + (size_t)(gfx::SCREEN_H + y) * gfx::SCREEN_W + SHOT_BOTTOM_X);
     }
     for (auto& p : px) p |= 0xFF000000u;
     stbi_write_png(name, gfx::SCREEN_W, VIEW_H, 4, px.data(), gfx::SCREEN_W * 4);
@@ -214,10 +237,11 @@ static void show() {
     if (!g_renderer) return;
     SDL_UpdateTexture(g_screen, nullptr, gfx::framebuffer(), gfx::SCREEN_W * 4);
     SDL_RenderClear(g_renderer);
-    SDL_Rect top{0, 0, gfx::SCREEN_W, gfx::SCREEN_H};
+    SDL_Rect top{0, 0, VIEW_W, gfx::SCREEN_H};
     SDL_RenderCopy(g_renderer, g_screen, nullptr, &top);
     if (g_bottom) {
-        SDL_UpdateTexture(g_bottom, nullptr, gfx::bottom_framebuffer() + BOTTOM_X, gfx::SCREEN_W * 4);
+        std::vector<uint32_t> view = bottom_view();
+        SDL_UpdateTexture(g_bottom, nullptr, view.data(), BOTTOM_W * 4);
         SDL_Rect bottom{BOTTOM_X, gfx::SCREEN_H, BOTTOM_W, gfx::SCREEN_H};
         SDL_RenderCopy(g_renderer, g_bottom, nullptr, &bottom);
     }

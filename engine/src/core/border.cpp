@@ -37,8 +37,8 @@ static Layout layout() {
     float cx0, cy0, cx1, cy1;
     gfx::border_canvas(cx0, cy0, cx1, cy1);
     gfx::BorderRect g{(int)images::OFFSET_X, (int)images::OFFSET_Y, 0, 0};
-    g.x1 = g.x0 + (int)std::lround(640 * images::SCALE);
-    g.y1 = g.y0 + (int)std::lround(480 * images::SCALE);
+    g.x1 = g.x0 + (int)std::lround(640 * images::SCALE_X);
+    g.y1 = g.y0 + (int)std::lround(480 * images::SCALE_Y);
     gfx::BorderRect c{(int)std::floor(cx0), (int)std::floor(cy0), (int)std::ceil(cx1), (int)std::ceil(cy1)};
     c.y0 = std::min(c.y0, g.y0);
     c.y1 = std::max(c.y1, g.y1);
@@ -47,11 +47,11 @@ static Layout layout() {
     if (c.y0 < g.y0) l.bars[l.nbars++] = {g.x0, c.y0, g.x1, g.y0};
     if (c.y1 > g.y1) l.bars[l.nbars++] = {g.x0, g.y1, g.x1, c.y1};
     if (!l.nbars) return l;
-    int t = std::max(1, (int)std::lround(FRAME * images::SCALE));
-    push_clipped(l.frame, l.nframe, {g.x0 - t, g.y0 - t, g.x1 + t, g.y0}, c);
-    push_clipped(l.frame, l.nframe, {g.x0 - t, g.y1, g.x1 + t, g.y1 + t}, c);
-    push_clipped(l.frame, l.nframe, {g.x0 - t, g.y0, g.x0, g.y1}, c);
-    push_clipped(l.frame, l.nframe, {g.x1, g.y0, g.x1 + t, g.y1}, c);
+    int tx = std::max(1, (int)std::lround(FRAME * images::SCALE_X)), ty = std::max(1, (int)std::lround(FRAME * images::SCALE_Y));
+    push_clipped(l.frame, l.nframe, {g.x0 - tx, g.y0 - ty, g.x1 + tx, g.y0}, c);
+    push_clipped(l.frame, l.nframe, {g.x0 - tx, g.y1, g.x1 + tx, g.y1 + ty}, c);
+    push_clipped(l.frame, l.nframe, {g.x0 - tx, g.y0, g.x0, g.y1}, c);
+    push_clipped(l.frame, l.nframe, {g.x1, g.y0, g.x1 + tx, g.y1}, c);
     return l;
 }
 
@@ -60,7 +60,9 @@ static bool build() {
     if (!l.nbars) return false;
     Image* img = images::get(FOLDER, NAME);
     if (!img || img->w <= 0 || img->h <= 0) return false;
-    uint8_t* levels = (uint8_t*)std::calloc((size_t)img->w * img->h, 1);
+    int kx = (int)render::span_x(img), ky = (int)render::span_y(img);
+    int aw = img->w * kx, ah = img->h * ky;
+    uint8_t* levels = (uint8_t*)std::calloc((size_t)aw * ah, 1);
     if (!levels) return false;
     const uint32_t back = gfx::rgba(108, 14, 255), line = gfx::rgba(255, 255, 255);
     int lo = (int)((back >> 8) & 255), hi = (int)((line >> 8) & 255);
@@ -72,23 +74,27 @@ static bool build() {
         if (!t) continue;
         int w = std::min(c.w, img->w - c.x), h = std::min(c.h, img->h - c.y);
         for (int y = 0; y < h; y++) {
-            uint8_t* row = levels + (size_t)(c.y + y) * img->w + c.x;
             for (int x = 0; x < w; x++) {
                 uint32_t px = 0;
-                if (gfx::texture_read(t, x, y, &px)) row[x] = lut[(px >> 8) & 255];
+                if (!gfx::texture_read(t, x, y, &px)) continue;
+                uint8_t v = lut[(px >> 8) & 255];
+                for (int j = 0; j < ky; j++) {
+                    uint8_t* row = levels + (size_t)((c.y + y) * ky + j) * aw + (size_t)(c.x + x) * kx;
+                    for (int k = 0; k < kx; k++) row[k] = v;
+                }
             }
         }
     }
-    int ox = (int)std::lround(images::OFFSET_X + 320 * images::SCALE - img->w * 0.5f);
-    int oy = (int)std::lround(images::OFFSET_Y + 240 * images::SCALE - img->h * 0.5f);
-    gfx::BorderArt art{levels, img->w, img->h, ox, oy, back, line};
+    int ox = (int)std::lround(images::OFFSET_X + 320 * images::SCALE_X - aw * 0.5f);
+    int oy = (int)std::lround(images::OFFSET_Y + 240 * images::SCALE_Y - ah * 0.5f);
+    gfx::BorderArt art{levels, aw, ah, ox, oy, back, line};
     bool ok = gfx::set_border(&art, l.bars, l.nbars, l.frame, l.nframe);
     std::free(levels);
     if (!ok) {
         plat::log("border: out of memory");
         return false;
     }
-    g_period = img->w;
+    g_period = aw;
     if (g_scroll >= g_period) g_scroll = 0;
     gfx::set_border_scroll(g_scroll);
     return true;
@@ -111,7 +117,7 @@ void set_enabled(bool on) {
 
 void update() {
     if (!g_on) return;
-    g_scroll += SPEED * images::SCALE;
+    g_scroll += SPEED * images::SCALE_X;
     if (g_scroll >= g_period) g_scroll -= g_period;
     gfx::set_border_scroll(g_scroll);
 }

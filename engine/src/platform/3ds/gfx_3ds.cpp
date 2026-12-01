@@ -58,19 +58,30 @@ struct SurfaceInfo {
     int w, h, tw, th;
     GPU_TEXCOLOR fmt;
     bool stencil;
+    bool color_vram, depth_vram;
 };
 
-static const SurfaceInfo SURFACES[SURFACE_COUNT] = {{SCREEN_W, SCREEN_H, 512, 256, GPU_RGBA8, true},  {SCREEN_W, SCREEN_H, 512, 256, GPU_RGBA8, true},
-                                                    {HALF_W, HALF_H, 256, 128, GPU_RGBA8, true},       {HALF_W, HALF_H, 256, 128, GPU_RGBA8, true},
-                                                    {HALF_W, HALF_H, 256, 128, GPU_RGBA8, true},       {SCREEN_W, SCREEN_H, 512, 256, GPU_RGB565, false},
-                                                    {SCREEN_W, SCREEN_H, 512, 256, GPU_RGBA8, true}};
+constexpr int pot(int n) { return n <= 8 ? 8 : 2 * pot((n + 1) / 2); }
+constexpr int SW = SCREEN_W, SH = SCREEN_H, STW = pot(SCREEN_W), STH = pot(SCREEN_H), HTW = pot(HALF_W), HTH = pot(HALF_H);
+constexpr int BOTTOM_SPAN = (int)(profile::SCALE_X / BOTTOM_SCALE + 0.5f);
+
+static const SurfaceInfo SURFACES[SURFACE_COUNT] = {
+    {SW, SH, STW, STH, GPU_RGBA8, true, true, true},           {SW, SH, STW, STH, GPU_RGBA8, true, true, false},
+    {HALF_W, HALF_H, HTW, HTH, GPU_RGBA8, true, true, true},   {HALF_W, HALF_H, HTW, HTH, GPU_RGBA8, true, true, true},
+    {HALF_W, HALF_H, HTW, HTH, GPU_RGBA8, true, true, true},   {SW, SH, STW, STH, GPU_RGB565, false, false, false},
+    {SW, SH, STW, STH, GPU_RGBA8, true, false, false}};
+static const Surface SURFACE_ORDER[SURFACE_COUNT] = {Surface::Screen, Surface::Half0, Surface::Half1, Surface::Half2,
+                                                     Surface::Grab,   Surface::Wide,  Surface::Bottom};
 
 static Texture g_surface_tex[SURFACE_COUNT];
 static C3D_RenderTarget* g_targets[SURFACE_COUNT];
+static void* g_depth[SURFACE_COUNT];
 static bool g_surface_gpu_dirty[SURFACE_COUNT];
+static bool g_surface_cpu_stale[SURFACE_COUNT];
 static C3D_RenderTarget* g_top = nullptr;
 static C3D_RenderTarget* g_bottom = nullptr;
 static bool g_bottom_drawn = false;
+static bool g_wide_mode = false;
 
 static DVLB_s* g_dvlb = nullptr;
 static shaderProgram_s g_program;
@@ -128,6 +139,11 @@ static uint8_t g_morton_y[64];
 static inline bool in_linear(const void* p) {
     uintptr_t a = (uintptr_t)p;
     return a >= __ctru_linear_heap && a < __ctru_linear_heap + __ctru_linear_heap_size;
+}
+
+static inline bool in_vram(const void* p) {
+    uintptr_t a = (uintptr_t)p;
+    return a >= OS_VRAM_VADDR && a < OS_VRAM_VADDR + OS_VRAM_SIZE;
 }
 
 static void* linear_alloc(size_t bytes) {
@@ -324,6 +340,18 @@ static bool refresh(Texture* t) {
 static void sync_gpu();
 static void wait_idle();
 
+static void mark_drawn(Surface s) {
+    g_surface_gpu_dirty[(int)s] = true;
+    g_surface_cpu_stale[(int)s] = true;
+}
+
+static void cpu_view(int s) {
+    Texture& t = g_surface_tex[s];
+    if (!g_surface_cpu_stale[s] || !t.data || in_vram(t.data)) return;
+    GSPGPU_InvalidateDataCache(t.data, t.tex.size);
+    g_surface_cpu_stale[s] = false;
+}
+
 bool texture_read(const Texture* t, int x, int y, uint32_t* out) {
     if (!t || x < 0 || y < 0 || x >= t->w || y >= t->h) return false;
     if (t->wrapped && t->src) {
@@ -337,6 +365,7 @@ bool texture_read(const Texture* t, int x, int y, uint32_t* out) {
             wait_idle();
         }
         if (SURFACES[t->surface].fmt != GPU_RGBA8) return false;
+        cpu_view(t->surface);
     }
     if (!t->data) return false;
     *out = to_pica(tiled_at(t->data, t->tw, t->th, x, y));
@@ -556,7 +585,7 @@ static void flush() {
     }
     apply_blend(g_blend, g_flat && t);
     C3D_DrawArrays(GPU_TRIANGLES, start, count);
-    g_surface_gpu_dirty[(int)g_target] = true;
+    mark_drawn(g_target);
     if ((int)gpuCmdBufOffset * 4 > g_list_peak) g_list_peak = (int)gpuCmdBufOffset * 4;
     if (gpuCmdBufOffset + 1024 > gpuCmdBufSize) sync_gpu();
 }
@@ -594,39 +623,107 @@ static void apt_hook(APT_HookType hook, void*) {
     else if (hook == APTHOOK_ONRESTORE) g_gpu_away = false;
 }
 
+static bool old_2ds() {
+    u8 model = CFG_MODEL_3DS;
+    if (R_FAILED(cfguInit())) return false;
+    bool found = R_SUCCEEDED(CFGU_GetSystemModel(&model));
+    cfguExit();
+    return found && model == CFG_MODEL_2DS;
+}
+
+static void free_buffer(void* p) {
+    if (!p) return;
+    if (in_vram(p)) vramFree(p);
+    else release(p);
+}
+
+static void delete_texture(C3D_Tex* tex) {
+    bool linear = !in_vram(tex->data);
+    if (linear) LightLock_Lock(&g_alloc_lock);
+    C3D_TexDelete(tex);
+    if (linear) LightLock_Unlock(&g_alloc_lock);
+}
+
+static void delete_surface(int i) {
+    if (g_targets[i]) C3D_RenderTargetDelete(g_targets[i]);
+    g_targets[i] = nullptr;
+    free_buffer(g_depth[i]);
+    g_depth[i] = nullptr;
+    if (g_surface_tex[i].tex.data) delete_texture(&g_surface_tex[i].tex);
+    g_surface_tex[i].tex.data = nullptr;
+    g_surface_tex[i].data = nullptr;
+}
+
+static bool create_surface(int i) {
+    const SurfaceInfo& si = SURFACES[i];
+    Texture& t = g_surface_tex[i];
+    bool ok = si.color_vram && C3D_TexInitVRAM(&t.tex, (u16)si.tw, (u16)si.th, si.fmt);
+    if (!ok) {
+        LightLock_Lock(&g_alloc_lock);
+        ok = C3D_TexInit(&t.tex, (u16)si.tw, (u16)si.th, si.fmt);
+        LightLock_Unlock(&g_alloc_lock);
+    }
+    if (!ok) return false;
+    t.w = si.w;
+    t.h = si.h;
+    t.tw = si.tw;
+    t.th = si.th;
+    t.data = (uint32_t*)t.tex.data;
+    t.owned = false;
+    t.surface = i;
+    g_targets[i] = C3D_RenderTargetCreateFromTex(&t.tex, GPU_TEXFACE_2D, 0, C3D_DEPTHTYPE(-1));
+    if (!g_targets[i]) {
+        delete_surface(i);
+        return false;
+    }
+    if (si.stencil) {
+        size_t bytes = C3D_CalcDepthBufSize((u32)si.tw, (u32)si.th, GPU_RB_DEPTH24_STENCIL8);
+        void* depth = si.depth_vram ? vramAlloc(bytes) : nullptr;
+        if (!depth) depth = linear_alloc(bytes);
+        if (!depth) {
+            delete_surface(i);
+            return false;
+        }
+        g_depth[i] = depth;
+        C3D_FrameBufDepth(&g_targets[i]->frameBuf, depth, GPU_RB_DEPTH24_STENCIL8);
+        if (!in_vram(depth)) {
+            std::memset(depth, 0, bytes);
+            flush_cache(depth, bytes);
+        }
+    }
+    if (!in_vram(t.data)) {
+        if (si.fmt == GPU_RGBA8) std::fill(t.data, t.data + (size_t)si.tw * si.th, 0x000000FFu);
+        else std::memset(t.data, 0, t.tex.size);
+        flush_cache(t.data, t.tex.size);
+    }
+    Mtx_Ortho(&g_proj[i], 0.0f, (float)si.tw, 0.0f, (float)si.th, -1.0f, 1.0f, true);
+    return true;
+}
+
 void init() {
     init_morton();
     gfxInitDefault();
     gfxSet3D(false);
+    g_wide_mode = !old_2ds();
+    if (g_wide_mode) gfxSetWide(true);
     C3D_Init(CMDBUF_BYTES);
     aptHook(&g_apt_cookie, apt_hook, nullptr);
-    g_top = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, C3D_DEPTHTYPE(GPU_RB_DEPTH24_STENCIL8));
+    g_top = C3D_RenderTargetCreate(240, g_wide_mode ? 800 : 400, GPU_RB_RGBA8, C3D_DEPTHTYPE(-1));
     C3D_RenderTargetSetOutput(g_top, GFX_TOP, GFX_LEFT, DISPLAY_FLAGS);
-    for (int i = 0; i < SURFACE_COUNT; i++) {
-        const SurfaceInfo& si = SURFACES[i];
-        Texture& t = g_surface_tex[i];
-        bool bottom = i == (int)Surface::Bottom;
-        if (!C3D_TexInitVRAM(&t.tex, (u16)si.tw, (u16)si.th, si.fmt) && bottom) continue;
-        t.w = si.w;
-        t.h = si.h;
-        t.tw = si.tw;
-        t.th = si.th;
-        t.data = (uint32_t*)t.tex.data;
-        t.owned = false;
-        t.surface = i;
-        g_targets[i] = C3D_RenderTargetCreateFromTex(&t.tex, GPU_TEXFACE_2D, 0, C3D_DEPTHTYPE(GPU_RB_DEPTH24_STENCIL8));
-        Mtx_Ortho(&g_proj[i], 0.0f, (float)si.tw, 0.0f, (float)si.th, -1.0f, 1.0f, true);
-        if (bottom) g_bottom = g_targets[i] ? C3D_RenderTargetCreate(240, 320, GPU_RB_RGBA8, C3D_DEPTHTYPE(-1)) : nullptr;
-        if (bottom && !g_bottom) {
-            if (g_targets[i]) C3D_RenderTargetDelete(g_targets[i]);
-            g_targets[i] = nullptr;
-            C3D_TexDelete(&t.tex);
-        }
+    g_bottom = C3D_RenderTargetCreate(240, 320, GPU_RB_RGBA8, C3D_DEPTHTYPE(-1));
+    for (Surface s : SURFACE_ORDER) {
+        if (s == Surface::Bottom && !g_bottom) continue;
+        if (!create_surface((int)s)) plat::log("gfx: no memory for surface %d", (int)s);
+    }
+    if (g_bottom && !g_targets[(int)Surface::Bottom]) {
+        C3D_RenderTargetDelete(g_bottom);
+        g_bottom = nullptr;
     }
     if (g_bottom) C3D_RenderTargetSetOutput(g_bottom, GFX_BOTTOM, GFX_LEFT, DISPLAY_FLAGS);
-    plat::log("gfx: bottom screen %s, %u KB vram free", g_bottom ? "on" : "off", (unsigned)(vramSpaceFree() / 1024));
-    Mtx_OrthoTilt(&g_top_proj, 0.0f, 400.0f, 240.0f, 0.0f, -1.0f, 1.0f, true);
-    Mtx_OrthoTilt(&g_bottom_proj, 0.0f, 320.0f, 240.0f, 0.0f, -1.0f, 1.0f, true);
+    plat::log("gfx: top %s, bottom screen %s, %u KB vram free", g_wide_mode ? "800px" : "400px", g_bottom ? "on" : "off",
+              (unsigned)(vramSpaceFree() / 1024));
+    Mtx_OrthoTilt(&g_top_proj, 0.0f, (float)SCREEN_W, (float)SCREEN_H, 0.0f, -1.0f, 1.0f, true);
+    Mtx_OrthoTilt(&g_bottom_proj, 0.0f, (float)(BOTTOM_W * BOTTOM_SPAN), (float)SCREEN_H, 0.0f, -1.0f, 1.0f, true);
     g_dvlb = DVLB_ParseFile((u32*)sprite_shbin, sprite_shbin_size);
     shaderProgramInit(&g_program);
     shaderProgramSetVsh(&g_program, &g_dvlb->DVLE[0]);
@@ -648,9 +745,10 @@ void init() {
     C3D_FVUnifSet(GPU_VERTEX_SHADER, g_loc_scale, 1.0f, 1.0f, 1.0f, 1.0f);
     C3D_FrameBegin(0);
     for (int i = 0; i < SURFACE_COUNT; i++) {
-        if (g_targets[i]) C3D_RenderTargetClear(g_targets[i], C3D_CLEAR_ALL, 0x000000FF, 0xFF000000u);
+        if (!g_targets[i] || !in_vram(g_surface_tex[i].data)) continue;
+        C3D_RenderTargetClear(g_targets[i], g_depth[i] && in_vram(g_depth[i]) ? C3D_CLEAR_ALL : C3D_CLEAR_COLOR, 0x000000FF, 0xFF000000u);
     }
-    C3D_RenderTargetClear(g_top, C3D_CLEAR_ALL, 0x000000FF, 0);
+    C3D_RenderTargetClear(g_top, C3D_CLEAR_COLOR, 0x000000FF, 0);
     C3D_FrameEnd(0);
     for (int i = 0; i < 2; i++) {
         u16 fw = 0, fh = 0;
@@ -669,11 +767,7 @@ void shutdown() {
         wait_idle();
     }
     collect_garbage();
-    for (int i = 0; i < SURFACE_COUNT; i++) {
-        if (!g_targets[i]) continue;
-        C3D_RenderTargetDelete(g_targets[i]);
-        C3D_TexDelete(&g_surface_tex[i].tex);
-    }
+    for (int i = 0; i < SURFACE_COUNT; i++) delete_surface(i);
     if (g_top) C3D_RenderTargetDelete(g_top);
     if (g_bottom) C3D_RenderTargetDelete(g_bottom);
     shaderProgramFree(&g_program);
@@ -722,9 +816,10 @@ static void present_begin(C3D_RenderTarget* to, const C3D_Mtx* proj) {
     apply_blend(Blend::Copy, false);
 }
 
-static void present_rect(Texture* s, float u0, float v0, float x0, float y0, float w, float h) {
+static void present_rect(Texture* s, float u0, float v0, float x0, float y0, float w, float h, bool smooth) {
     set_env(Env::Tex, 0);
-    C3D_TexSetFilter(&s->tex, GPU_NEAREST, GPU_NEAREST);
+    GPU_TEXTURE_FILTER_PARAM f = smooth ? GPU_LINEAR : GPU_NEAREST;
+    C3D_TexSetFilter(&s->tex, f, f);
     C3D_TexSetWrap(&s->tex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     C3D_TexBind(0, &s->tex);
     C3D_FVUnifSet(GPU_VERTEX_SHADER, g_loc_scale, 1.0f / s->tw, 1.0f / s->th, 1.0f, 1.0f);
@@ -756,12 +851,13 @@ static void present_fill(const BorderRect& r, uint32_t color) {
     g_vtx_used += 6;
 }
 
-static void present_border() {
+static void present_border(bool smooth) {
     BorderSpan spans[BORDER_SPANS];
     for (const BorderRect& b : g_border_bars) {
         float v0 = (float)(b.y0 - g_border_tiles.y0), h = (float)(b.y1 - b.y0);
         int n = border_spans(g_border_tiles, b, (float)g_border_scroll, spans);
-        for (int i = 0; i < n; i++) present_rect(g_border[spans[i].chunk], spans[i].u, v0, spans[i].x0, (float)b.y0, spans[i].x1 - spans[i].x0, h);
+        for (int i = 0; i < n; i++)
+            present_rect(g_border[spans[i].chunk], spans[i].u, v0, spans[i].x0, (float)b.y0, spans[i].x1 - spans[i].x0, h, smooth);
     }
     for (const BorderRect& f : g_border_frame) present_fill(f, g_border_line);
 }
@@ -831,16 +927,18 @@ void end_frame() {
     flush();
     present_begin(g_top, &g_top_proj);
     Texture* screen = &g_surface_tex[(int)Surface::Screen];
+    bool squeeze = !g_wide_mode;
     if (!g_border.empty()) {
-        float x0 = profile::OFFSET_X, y0 = profile::OFFSET_Y, w = 640 * profile::SCALE, h = 480 * profile::SCALE;
-        present_rect(screen, x0, y0, x0, y0, w, h);
-        present_border();
+        float x0 = profile::OFFSET_X, y0 = profile::OFFSET_Y, w = 640 * profile::SCALE_X, h = 480 * profile::SCALE_Y;
+        present_rect(screen, x0, y0, x0, y0, w, h, squeeze);
+        present_border(squeeze);
     } else {
-        present_rect(screen, 0, 0, 0, 0, (float)SCREEN_W, (float)SCREEN_H);
+        present_rect(screen, 0, 0, 0, 0, (float)SCREEN_W, (float)SCREEN_H, squeeze);
     }
     if (g_bottom_drawn) {
         present_begin(g_bottom, &g_bottom_proj);
-        present_rect(&g_surface_tex[(int)Surface::Bottom], (SCREEN_W - 320) / 2.0f, 0, 0, 0, 320.0f, (float)SCREEN_H);
+        float bw = (float)(BOTTOM_W * BOTTOM_SPAN);
+        present_rect(&g_surface_tex[(int)Surface::Bottom], (SCREEN_W - bw) / 2.0f, 0, 0, 0, bw, (float)SCREEN_H, BOTTOM_SPAN > 1);
     }
     g_bottom_drawn = false;
     flush_vertices();
@@ -1042,7 +1140,7 @@ void desaturate(float amount) {
         C3D_DrawArrays(GPU_TRIANGLES, g_vtx_used, 6);
         g_vtx_used += 6;
         g_batch_start = g_vtx_used;
-        g_surface_gpu_dirty[(int)g_target] = true;
+        mark_drawn(g_target);
     }
 }
 
@@ -1051,17 +1149,41 @@ Texture* grab_screen() {
     return &g_surface_tex[(int)Surface::Grab];
 }
 
+static void clear_target(Surface s) {
+    int i = (int)s;
+    if (in_vram(g_surface_tex[i].data)) {
+        C3D_RenderTargetClear(g_targets[i], g_depth[i] && in_vram(g_depth[i]) ? C3D_CLEAR_ALL : C3D_CLEAR_COLOR, 0x000000FF, 0xFF000000u);
+        return;
+    }
+    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+    C3D_StencilTest(false, GPU_ALWAYS, 0, 0xFF, 0);
+    C3D_AlphaTest(false, GPU_ALWAYS, 0);
+    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+    set_env(Env::Fill, 0);
+    apply_blend(Blend::Copy, false);
+    if (g_vtx_used + 6 > VTX_MAX) sync_gpu();
+    Vtx* v = g_vtx + g_vtx_used;
+    put_quad(v, 0, 0, (float)SURFACES[i].tw, (float)SURFACES[i].th, 0, 0, 0, 0, rgba(0, 0, 0, 255));
+    C3D_DrawArrays(GPU_TRIANGLES, g_vtx_used, 6);
+    g_vtx_used += 6;
+    g_batch_start = g_vtx_used;
+    mark_drawn(s);
+    C3D_DepthTest(false, GPU_ALWAYS, (GPU_WRITEMASK)write_mask());
+}
+
 void set_target(Surface s) {
     flush();
+    bool clear = false;
     if (s == Surface::Bottom) {
         if (!g_bottom) s = Surface::Screen;
         else if (!g_bottom_drawn) {
-            C3D_RenderTargetClear(g_targets[(int)s], C3D_CLEAR_ALL, 0x000000FF, 0xFF000000u);
+            clear = true;
             g_bottom_drawn = true;
         }
     }
     g_target = s;
     bind_target(s);
+    if (clear) clear_target(s);
     if (g_stencil != Stencil::Off) apply_stencil(g_stencil);
     reset_scissor();
 }
@@ -1160,6 +1282,7 @@ void sprite_lut(Texture* tex, int channel, const uint32_t* lut, float u0, float 
     flush();
     if (tex->surface >= 0) {
         if (g_surface_gpu_dirty[tex->surface]) sync_gpu();
+        cpu_view(tex->surface);
     } else if (!refresh(tex)) {
         return;
     }

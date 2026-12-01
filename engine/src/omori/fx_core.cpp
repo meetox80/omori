@@ -322,14 +322,14 @@ static NoiseTextures& noise_textures() {
     return t;
 }
 
-void draw_noise(const Box& b, real amount, real seed, real cell, real anchor_x, real anchor_y) {
-    if (b.empty() || !(amount > 0) || !(cell > 0)) return;
+void draw_noise(const Box& b, real amount, real seed, real cell_x, real cell_y, real anchor_x, real anchor_y) {
+    if (b.empty() || !(amount > 0) || !(cell_x > 0) || !(cell_y > 0)) return;
     NoiseTextures& nt = noise_textures();
     real sd = std::isfinite(seed) ? seed : 0.0;
     real ox = std::floor((sd * 4093.0 - std::floor(sd * 4093.0)) * 256.0);
     real oy = std::floor((sd * 7919.0 - std::floor(sd * 7919.0)) * 256.0);
-    real u0 = (b.x0 - anchor_x) / cell + ox, u1 = (b.x1 - anchor_x) / cell + ox;
-    real v0 = (b.y0 - anchor_y) / cell + oy, v1 = (b.y1 - anchor_y) / cell + oy;
+    real u0 = (b.x0 - anchor_x) / cell_x + ox, u1 = (b.x1 - anchor_x) / cell_x + ox;
+    real v0 = (b.y0 - anchor_y) / cell_y + oy, v1 = (b.y1 - anchor_y) / cell_y + oy;
     gfx::set_wrap(true);
     real rem = amount * 0.5;
     while (rem > 1e-4) {
@@ -532,10 +532,11 @@ void gaussian_screen(const Box& b, real sigma_x, real sigma_y) {
     if (ty.size() > 1) draw_taps(gfx::grab_screen(), b, b, ty, 1.0);
 }
 
-Surface kawase_half(Surface a, Surface b, const Box& hb, const std::vector<real>& offsets) {
+Surface kawase_half(Surface a, Surface b, const Box& hb, const std::vector<real>& offsets, real kx, real ky) {
     Surface cur = a, other = b;
     for (real o : offsets) {
-        std::vector<Tap> taps = {Tap{-o, o, 0.25}, Tap{o, o, 0.25}, Tap{o, -o, 0.25}, Tap{-o, -o, 0.25}};
+        real ox = o * kx, oy = o * ky;
+        std::vector<Tap> taps = {Tap{-ox, oy, 0.25}, Tap{ox, oy, 0.25}, Tap{ox, -oy, 0.25}, Tap{-ox, -oy, 0.25}};
         gfx::set_target(other);
         gfx::reset_scissor();
         draw_taps(gfx::surface_texture(cur), hb, hb, taps, 1.0);

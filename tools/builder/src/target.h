@@ -10,6 +10,8 @@ typedef struct {
     const char* name;
     const char* console;
     double tex_scale;
+    double text_sx;
+    double text_sy;
     int max_tex;
     TexLayout layout;
     int movie_max_w;

@@ -35,10 +35,13 @@ Box intersect(const Box& a, const Box& b);
 Box expand(const Box& b, int n);
 Box game_box();
 
-inline real phys_x(real lx) { return lx * images::SCALE + images::OFFSET_X; }
-inline real phys_y(real ly) { return ly * images::SCALE + images::OFFSET_Y; }
-inline real logic_x(real px) { return (px - images::OFFSET_X) / images::SCALE; }
-inline real logic_y(real py) { return (py - images::OFFSET_Y) / images::SCALE; }
+constexpr real SX = images::SCALE_X;
+constexpr real SY = images::SCALE_Y;
+
+inline real phys_x(real lx) { return lx * SX + images::OFFSET_X; }
+inline real phys_y(real ly) { return ly * SY + images::OFFSET_Y; }
+inline real logic_x(real px) { return (px - images::OFFSET_X) / SX; }
+inline real logic_y(real py) { return (py - images::OFFSET_Y) / SY; }
 inline real half_x(real px) { return (px - images::OFFSET_X) * 0.5 + 1.0; }
 inline real half_y(real py) { return (py - images::OFFSET_Y) * 0.5 + 1.0; }
 inline real phys_of_half_x(real hx) { return (hx - 1.0) * 2.0 + images::OFFSET_X; }
@@ -85,7 +88,7 @@ void mask_end_write();
 void mask_begin_test();
 void mask_end_test();
 
-void draw_noise(const Box& b, real amount, real seed, real cell, real anchor_x, real anchor_y);
+void draw_noise(const Box& b, real amount, real seed, real cell_x, real cell_y, real anchor_x, real anchor_y);
 
 class IsolationLock {
 public:
@@ -116,7 +119,7 @@ std::vector<Tap> gaussian_taps(real sigma, bool horizontal);
 void draw_taps(gfx::Texture* src, const Box& dst, const Box& valid, const std::vector<Tap>& taps, real tex_scale);
 void gaussian_half(gfx::Surface buf, gfx::Surface tmp, const Box& hb, real sigma_x, real sigma_y);
 void gaussian_screen(const Box& b, real sigma_x, real sigma_y);
-gfx::Surface kawase_half(gfx::Surface a, gfx::Surface b, const Box& hb, const std::vector<real>& offsets);
+gfx::Surface kawase_half(gfx::Surface a, gfx::Surface b, const Box& hb, const std::vector<real>& offsets, real kx, real ky);
 real pixi_blur_sigma(real blur, real quality);
 
 }

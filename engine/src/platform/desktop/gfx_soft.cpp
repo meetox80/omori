@@ -172,7 +172,7 @@ void begin_frame(uint32_t clear_color) {
     set_target(Surface::Screen);
     if (g_border) {
         int x0 = (int)profile::OFFSET_X, y0 = (int)profile::OFFSET_Y;
-        int x1 = x0 + (int)std::lround(640 * profile::SCALE), y1 = y0 + (int)std::lround(480 * profile::SCALE);
+        int x1 = x0 + (int)std::lround(640 * profile::SCALE_X), y1 = y0 + (int)std::lround(480 * profile::SCALE_Y);
         for (int y = y0; y < y1; y++) std::fill(&g_cur->px[(size_t)y * g_cur->stride + x0], &g_cur->px[(size_t)y * g_cur->stride + x1], clear_color | 0xFF000000u);
     } else {
         std::fill(g_cur->px.begin(), g_cur->px.end(), clear_color | 0xFF000000u);

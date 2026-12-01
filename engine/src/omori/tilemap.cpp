@@ -31,8 +31,8 @@ void TileLayerSprite::render(const g2d::RenderState& rs) {
     double tw = owner_->tile_width(), th = owner_->tile_height();
     const g2d::Mat& m = rs.world;
     bool fast = m.axis_aligned() && m.a > 0 && m.d > 0;
-    float scale_x = (float)(m.a * images::SCALE), scale_y = (float)(m.d * images::SCALE);
-    float origin_x = (float)(m.tx * images::SCALE + images::OFFSET_X), origin_y = (float)(m.ty * images::SCALE + images::OFFSET_Y);
+    float scale_x = (float)(m.a * images::SCALE_X), scale_y = (float)(m.d * images::SCALE_Y);
+    float origin_x = (float)(m.tx * images::SCALE_X + images::OFFSET_X), origin_y = (float)(m.ty * images::SCALE_Y + images::OFFSET_Y);
     bool unscaled = std::fabs(m.a - 1.0) < 1e-6 && std::fabs(m.d - 1.0) < 1e-6;
     if (unscaled) {
         origin_x = std::floor(origin_x + 0.5f);
@@ -75,9 +75,9 @@ void PriorityTileSprite::render(const g2d::RenderState& rs) {
     }
     int a8 = std::clamp((int)std::lround(rs.alpha * 255.0), 0, 255);
     if (a8 <= 0) return;
-    float scale_x = (float)(m.a * images::SCALE), scale_y = (float)(m.d * images::SCALE);
-    float x0 = (float)((m.tx - m.a * width / 2) * images::SCALE + images::OFFSET_X);
-    float y0 = (float)((m.ty - m.d * height) * images::SCALE + images::OFFSET_Y);
+    float scale_x = (float)(m.a * images::SCALE_X), scale_y = (float)(m.d * images::SCALE_Y);
+    float x0 = (float)((m.tx - m.a * width / 2) * images::SCALE_X + images::OFFSET_X);
+    float y0 = (float)((m.ty - m.d * height) * images::SCALE_Y + images::OFFSET_Y);
     bool unscaled = std::fabs(m.a - 1.0) < 1e-6 && std::fabs(m.d - 1.0) < 1e-6;
     if (unscaled) {
         x0 = std::floor(x0 + 0.5f);

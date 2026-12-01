@@ -191,7 +191,7 @@ void apply_screen_tone(const double t[4]) {
     if (!t[0] && !t[1] && !t[2] && !t[3]) return;
     if (t[3] > 0) gfx::desaturate((float)(std::min(255.0, t[3]) / 255.0));
     float x0 = images::OFFSET_X, y0 = images::OFFSET_Y;
-    float x1 = x0 + 640 * images::SCALE, y1 = y0 + 480 * images::SCALE;
+    float x1 = x0 + 640 * images::SCALE_X, y1 = y0 + 480 * images::SCALE_Y;
     int ar = std::max(0, (int)std::lround(t[0])), ag = std::max(0, (int)std::lround(t[1])), ab = std::max(0, (int)std::lround(t[2]));
     int sr = std::max(0, (int)std::lround(-t[0])), sg = std::max(0, (int)std::lround(-t[1])), sb = std::max(0, (int)std::lround(-t[2]));
     if (ar || ag || ab) gfx::fill(x0, y0, x1, y1, gfx::rgba(std::min(ar, 255), std::min(ag, 255), std::min(ab, 255), 255), gfx::Blend::Add);

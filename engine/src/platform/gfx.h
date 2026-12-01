@@ -16,6 +16,8 @@ enum class Stencil : uint8_t { Off = 0, Write = 1, Test = 2 };
 
 constexpr int HALF_W = profile::HALF_W;
 constexpr int HALF_H = profile::HALF_H;
+constexpr int BOTTOM_W = 320;
+constexpr float BOTTOM_SCALE = BOTTOM_W / 640.0f;
 
 struct Vertex {
     float u, v;

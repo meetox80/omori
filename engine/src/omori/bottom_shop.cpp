@@ -284,7 +284,7 @@ int row_at(double lx, double ly) {
 void handle_touch() {
     int tx = 0, ty = 0;
     bool now = plat::touch(tx, ty);
-    double lx = tx / images::SCALE, ly = ty / images::SCALE;
+    double lx = tx / gfx::BOTTOM_SCALE, ly = ty / gfx::BOTTOM_SCALE;
     if (g.swallow) {
         if (!now) g.swallow = false;
         g.down = now;

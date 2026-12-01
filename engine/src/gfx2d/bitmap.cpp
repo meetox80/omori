@@ -12,11 +12,14 @@
 
 namespace g2d {
 
-static int phys(double v) { return (int)std::nearbyint(v * S); }
+static int phys_x(double v) { return (int)std::nearbyint(v * SX); }
+static int phys_y(double v) { return (int)std::nearbyint(v * SY); }
+static int pixel_x(const Image* img, double v) { return (int)std::nearbyint(v * SX / render::span_x(img)); }
+static int pixel_y(const Image* img, double v) { return (int)std::nearbyint(v * SY / render::span_y(img)); }
 
 Canvas::Canvas(int w, int h) : lw(std::max(1, w)), lh(std::max(1, h)) {
-    pw = std::max(1, (int)std::nearbyint(lw * S));
-    ph = std::max(1, (int)std::nearbyint(lh * S));
+    pw = std::max(1, phys_x(lw));
+    ph = std::max(1, phys_y(lh));
     stride = (pw + 15) & ~15;
     size_t bytes = (size_t)stride * ph * 4;
     px = profile::CANVAS_HEAP ? (uint32_t*)std::malloc(bytes) : nullptr;
@@ -100,12 +103,12 @@ Image* Bitmap::image() {
 
 float Bitmap::fx() {
     Image* i = image();
-    return i ? i->fx : S;
+    return i ? i->fx : SX;
 }
 
 float Bitmap::fy() {
     Image* i = image();
-    return i ? i->fy : S;
+    return i ? i->fy : SY;
 }
 
 void Bitmap::touch() {
@@ -116,7 +119,21 @@ void Bitmap::ensure_canvas() {
     if (canvas_) return;
     Image* img = image();
     canvas_.reset(new Canvas(lw_ > 0 ? lw_ : 1, lh_ > 0 ? lh_ : 1));
-    if (img) images::read_rect(img, 0, 0, std::min(img->w, canvas_->pw), std::min(img->h, canvas_->ph), canvas_->px, (size_t)canvas_->stride);
+    Canvas& c = *canvas_;
+    if (img && (int)render::span_x(img) == 1 && (int)render::span_y(img) == 1) {
+        images::read_rect(img, 0, 0, std::min(img->w, c.pw), std::min(img->h, c.ph), c.px, (size_t)c.stride);
+    } else if (img && img->w > 0 && img->h > 0) {
+        int kx = (int)render::span_x(img), ky = (int)render::span_y(img);
+        int w = std::min(img->w, (c.pw + kx - 1) / kx), h = std::min(img->h, (c.ph + ky - 1) / ky);
+        std::vector<uint32_t> src((size_t)w * h);
+        images::read_rect(img, 0, 0, w, h, src.data(), (size_t)w);
+        int xe = std::min(c.pw, w * kx), ye = std::min(c.ph, h * ky);
+        for (int y = 0; y < ye; y++) {
+            const uint32_t* s = &src[(size_t)(y / ky) * w];
+            uint32_t* row = c.row(y);
+            for (int x = 0; x < xe; x++) row[x] = s[x / kx];
+        }
+    }
     key_.clear();
     canvas_->dirty = true;
 }
@@ -182,19 +199,19 @@ void Bitmap::clear() {
     version++;
 }
 
-void Bitmap::clear_rect(double x, double y, double w, double h) { fill_physical(phys(x), phys(y), phys(x + w), phys(y + h), 0, true); }
+void Bitmap::clear_rect(double x, double y, double w, double h) { fill_physical(phys_x(x), phys_y(y), phys_x(x + w), phys_y(y + h), 0, true); }
 
 void Bitmap::fill_all(const std::string& color) { fill_rect(0, 0, lw_, lh_, color); }
 
 void Bitmap::fill_rect(double x, double y, double w, double h, const std::string& color) {
     Color c = parse_color(color);
-    fill_physical(phys(x), phys(y), phys(x + w), phys(y + h), premul_rgba(c, paint_opacity / 255.0), false);
+    fill_physical(phys_x(x), phys_y(y), phys_x(x + w), phys_y(y + h), premul_rgba(c, paint_opacity / 255.0), false);
 }
 
 void Bitmap::stroke_rect(double x, double y, double w, double h, const std::string& color) {
     Color c = parse_color(color);
     uint32_t p = premul_rgba(c, paint_opacity / 255.0);
-    int x0 = phys(x), y0 = phys(y), x1 = phys(x + w), y1 = phys(y + h);
+    int x0 = phys_x(x), y0 = phys_y(y), x1 = phys_x(x + w), y1 = phys_y(y + h);
     fill_physical(x0, y0, x1, y0 + 1, p, false);
     fill_physical(x0, y1 - 1, x1, y1, p, false);
     fill_physical(x0, y0 + 1, x0 + 1, y1 - 1, p, false);
@@ -205,7 +222,7 @@ void Bitmap::gradient_fill_rect(double x, double y, double w, double h, const st
     ensure_canvas();
     Color a = parse_color(c1), b = parse_color(c2);
     uint32_t pa = premul_rgba(a, paint_opacity / 255.0), pb = premul_rgba(b, paint_opacity / 255.0);
-    int x0 = phys(x), y0 = phys(y), x1 = phys(x + w), y1 = phys(y + h);
+    int x0 = phys_x(x), y0 = phys_y(y), x1 = phys_x(x + w), y1 = phys_y(y + h);
     if (x0 > x1) std::swap(x0, x1);
     if (y0 > y1) std::swap(y0, y1);
     Canvas& c = *canvas_;
@@ -239,14 +256,15 @@ void Bitmap::gradient_fill_rect(double x, double y, double w, double h, const st
 void Bitmap::draw_circle(double x, double y, double r, const std::string& color) {
     ensure_canvas();
     Color col = parse_color(color);
-    double cx = x * S, cy = y * S, rr = r * S;
+    double cx = x * SX, cy = y * SY, rx = r * SX, ry = r * SY, rr = std::max(rx, ry);
+    double kx = rx > 0 ? rr / rx : 1.0, ky = ry > 0 ? rr / ry : 1.0;
     Canvas& c = *canvas_;
-    int x0 = std::max(0, (int)std::floor(cx - rr - 1)), x1 = std::min(c.pw, (int)std::ceil(cx + rr + 1));
-    int y0 = std::max(0, (int)std::floor(cy - rr - 1)), y1 = std::min(c.ph, (int)std::ceil(cy + rr + 1));
+    int x0 = std::max(0, (int)std::floor(cx - rx - 1)), x1 = std::min(c.pw, (int)std::ceil(cx + rx + 1));
+    int y0 = std::max(0, (int)std::floor(cy - ry - 1)), y1 = std::min(c.ph, (int)std::ceil(cy + ry + 1));
     for (int yy = y0; yy < y1; yy++) {
         uint32_t* row = c.row(yy);
         for (int xx = x0; xx < x1; xx++) {
-            double d = std::hypot(xx + 0.5 - cx, yy + 0.5 - cy);
+            double d = std::hypot((xx + 0.5 - cx) * kx, (yy + 0.5 - cy) * ky);
             double cov = std::clamp(rr - d + 0.5, 0.0, 1.0);
             if (cov <= 0) continue;
             row[xx] = over(row[xx], premul_rgba(col, cov * paint_opacity / 255.0));
@@ -406,7 +424,7 @@ void Bitmap::blt(Bitmap* src, double sx, double sy, double sw, double sh, double
     Canvas& c = *canvas_;
     float sfx = simg->fx, sfy = simg->fy;
     double psx0 = sx * sfx, psy0 = sy * sfy, psx1 = (sx + sw) * sfx, psy1 = (sy + sh) * sfy;
-    int dx0 = phys(dx), dy0 = phys(dy), dx1 = phys(dx + dw), dy1 = phys(dy + dh);
+    int dx0 = phys_x(dx), dy0 = phys_y(dy), dx1 = phys_x(dx + dw), dy1 = phys_y(dy + dh);
     if (dx1 <= dx0 || dy1 <= dy0) return;
     int k = std::clamp(paint_opacity, 0, 255);
     int cx0 = std::max(0, dx0), cx1 = std::min(c.pw, dx1), cy0 = std::max(0, dy0), cy1 = std::min(c.ph, dy1);
@@ -549,11 +567,11 @@ void Bitmap::draw_text(const std::string& text, double x, double y, double max_w
     };
     static std::vector<ColumnSample> columns;
     double pen = tx;
-    double top_phys = (baseline - f->ascent * scale) * S;
+    double top_phys = (baseline - f->ascent * scale) * SY;
     for (uint32_t cp : cps) {
         const GlyphInfo* g = f->glyph(cp);
         if (!g) continue;
-        double gx = pen * S;
+        double gx = pen * SX;
         double base = std::floor(gx);
         int ph = (int)std::lround((gx - base) * 3.0);
         if (ph >= 3) {
@@ -677,14 +695,18 @@ int Bitmap::measure_text_width(const std::string& text) { return (int)std::lroun
 std::string Bitmap::get_pixel(int x, int y) {
     Image* img = image();
     if (!img) return "#000000";
-    uint32_t p = pixel_premul(phys(x), phys(y));
+    uint32_t p = pixel_premul(pixel_x(img, x), pixel_y(img, y));
     int a = (int)(p >> 24);
     if (!a) return "#000000";
     int r = std::min(255, (int)(p & 255) * 255 / a), g = std::min(255, (int)((p >> 8) & 255) * 255 / a), b = std::min(255, (int)((p >> 16) & 255) * 255 / a);
     return css_hex(r, g, b);
 }
 
-int Bitmap::get_alpha_pixel(int x, int y) { return (int)(pixel_premul(phys(x), phys(y)) >> 24); }
+int Bitmap::get_alpha_pixel(int x, int y) {
+    Image* img = image();
+    if (!img) return 0;
+    return (int)(pixel_premul(pixel_x(img, x), pixel_y(img, y)) >> 24);
+}
 
 void Bitmap::adjust_tone(int r, int g, int b) {
     if (!r && !g && !b) return;

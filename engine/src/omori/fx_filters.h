@@ -243,7 +243,7 @@ protected:
     void render(const core::Frame& f, const g2d::RenderState& rs, const core::DrawFn& draw) override;
 
 private:
-    std::vector<core::Tap> tap_list(real scale) const;
+    std::vector<core::Tap> tap_list(real kx, real ky) const;
 };
 
 class RadialBlurFx : public FxFilter {

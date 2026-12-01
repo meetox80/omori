@@ -23,7 +23,8 @@
 #define PHASES 3
 #define ATLAS_W 512
 
-#define SCALE (g_target->tex_scale)
+#define SCALE_X (g_target->text_sx)
+#define SCALE_Y (g_target->text_sy)
 static const double OUTLINE_LOGICAL = 4.0;
 static const int OUTLINE_ALPHA = 255;
 static const int EMBOLDEN = 1;
@@ -184,12 +185,13 @@ static int cmp_cell(const void* a, const void* b) {
     return x->order - y->order;
 }
 
-static void dilate(const uint8_t* src, uint8_t* dst, int w, int h, int r) {
+static void dilate(const uint8_t* src, uint8_t* dst, int w, int h, int rx, int ry) {
     int n = 0;
     int offs[512][3];
-    for (int dy = -r - 1; dy <= r + 1; dy++) {
-        for (int dx = -r - 1; dx <= r + 1; dx++) {
-            double wgt = r + 1.0 - sqrt((double)(dx * dx + dy * dy));
+    double k = (rx + 1.0) / (ry + 1.0);
+    for (int dy = -ry - 1; dy <= ry + 1; dy++) {
+        for (int dx = -rx - 1; dx <= rx + 1; dx++) {
+            double wgt = rx + 1.0 - sqrt(dx * dx + dy * k * dy * k);
             if (wgt <= 0 || n >= 512) continue;
             offs[n][0] = dx;
             offs[n][1] = dy;
@@ -232,15 +234,15 @@ static void box_down(const uint8_t* src, int w, int h, uint8_t* dst) {
     free(tmp);
 }
 
-static void draw_glyph(const stbtt_fontinfo* info, float sc, int glyph, double ox, double baseline, uint8_t* buf, int w, int h) {
+static void draw_glyph(const stbtt_fontinfo* info, float sx, float sy, int glyph, double ox, double baseline, uint8_t* buf, int w, int h) {
     double fx = floor(ox);
     float shift = (float)(ox - fx);
     int ix0, iy0, ix1, iy1;
-    stbtt_GetGlyphBitmapBoxSubpixel(info, glyph, sc, sc, shift, 0, &ix0, &iy0, &ix1, &iy1);
+    stbtt_GetGlyphBitmapBoxSubpixel(info, glyph, sx, sy, shift, 0, &ix0, &iy0, &ix1, &iy1);
     int gw = ix1 - ix0, gh = iy1 - iy0;
     if (gw <= 0 || gh <= 0) return;
     uint8_t* g = xcalloc((size_t)gw * (size_t)gh, 1);
-    stbtt_MakeGlyphBitmapSubpixel(info, g, gw, gh, gw, sc, sc, shift, 0, glyph);
+    stbtt_MakeGlyphBitmapSubpixel(info, g, gw, gh, gw, sx, sy, shift, 0, glyph);
     int bx = (int)fx + ix0;
     int by = (int)floor(baseline) + iy0;
     for (int y = 0; y < gh; y++) {
@@ -270,19 +272,27 @@ int font_build(const FontSet* fs, int logical_size, int outline, Buf* tex, Buf* 
         }
     }
     const stbtt_fontinfo* info = &infos[0];
-    double px_size = logical_size * SCALE * 1.0;
+    double px_size = logical_size * SCALE_X * 1.0;
+    double px_size_y = logical_size * SCALE_Y * 1.0;
     int big = py_round(px_size * SUPER);
     if (big < 1) big = 1;
+    int big_y = py_round(px_size_y * SUPER);
+    if (big_y < 1) big_y = 1;
     float sc = stbtt_ScaleForMappingEmToPixels(info, (float)big);
-    int stroke = outline ? py_round(OUTLINE_LOGICAL * SCALE * 1.0 * SUPER / 2) : 0;
+    float sc_y = stbtt_ScaleForMappingEmToPixels(info, (float)big_y);
+    int stroke = outline ? py_round(OUTLINE_LOGICAL * SCALE_X * 1.0 * SUPER / 2) : 0;
     if (outline && stroke < 1) stroke = 1;
+    int stroke_y = outline ? py_round(OUTLINE_LOGICAL * SCALE_Y * 1.0 * SUPER / 2) : 0;
+    if (outline && stroke_y < 1) stroke_y = 1;
     int asc_u, desc_u, gap_u;
     stbtt_GetFontVMetrics(info, &asc_u, &desc_u, &gap_u);
     int upem = (int)ttUSHORT(info->data + info->head + 18);
-    int ascent = (int)ceil((double)asc_u * big / upem);
-    int descent = (int)ceil((double)-desc_u * big / upem);
+    int ascent = (int)ceil((double)asc_u * big_y / upem);
+    int descent = (int)ceil((double)-desc_u * big_y / upem);
     int pad = stroke + EMBOLDEN + 2;
+    int pad_y = stroke_y + EMBOLDEN + 2;
     int sw_total = stroke + EMBOLDEN;
+    int sw_total_y = stroke_y + EMBOLDEN;
 
     int n = fs->count;
     const uint32_t* cps = fs->cps;
@@ -297,6 +307,7 @@ int font_build(const FontSet* fs, int logical_size, int outline, Buf* tex, Buf* 
         const stbtt_fontinfo* fi = fs->src[i] >= 0 ? &infos[fs->src[i]] : info;
         int glyph = fs->src[i] >= 0 ? stbtt_FindGlyphIndex(fi, (int)cps[i]) : 0;
         float gsc = fi == info ? sc : stbtt_ScaleForMappingEmToPixels(fi, (float)big);
+        float gsc_y = fi == info ? sc_y : stbtt_ScaleForMappingEmToPixels(fi, (float)big_y);
         int gupem = fi == info ? upem : (int)ttUSHORT(fi->data + fi->head + 18);
         int single = single_phase(cps[i]);
         double fit = 1.0;
@@ -306,17 +317,18 @@ int font_build(const FontSet* fs, int logical_size, int outline, Buf* tex, Buf* 
             double box = (double)(ta - td) / gupem, line = (double)(asc_u - desc_u) / upem;
             if (box > line) fit = line / box;
             double centre = (double)(ta + td) / 2 / gupem * fit, line_centre = (double)(asc_u + desc_u) / 2 / upem;
-            drop = py_round((centre - line_centre) * big);
+            drop = py_round((centre - line_centre) * big_y);
             gsc = (float)(gsc * fit);
+            gsc_y = (float)(gsc_y * fit);
         }
         int aw, lsb;
         stbtt_GetGlyphHMetrics(fi, glyph, &aw, &lsb);
         double adv = nearbyint((double)aw * fit * big * 64.0 / gupem) / 64.0;
-        advs[i] = adv / SUPER / SCALE;
+        advs[i] = adv / SUPER / SCALE_X;
         int ix0, iy0, ix1, iy1;
         int x0 = 0, x1 = py_round(adv), y0 = ascent, y1 = ascent;
         if (!stbtt_IsGlyphEmpty(fi, glyph)) {
-            stbtt_GetGlyphBitmapBox(fi, glyph, gsc, gsc, &ix0, &iy0, &ix1, &iy1);
+            stbtt_GetGlyphBitmapBox(fi, glyph, gsc, gsc_y, &ix0, &iy0, &ix1, &iy1);
             if (ix1 > ix0 && iy1 > iy0) {
                 if (ix0 < x0) x0 = ix0;
                 if (ix1 > x1) x1 = ix1;
@@ -325,23 +337,23 @@ int font_build(const FontSet* fs, int logical_size, int outline, Buf* tex, Buf* 
             }
         }
         x0 -= sw_total;
-        y0 -= sw_total;
+        y0 -= sw_total_y;
         x1 += sw_total;
-        y1 += sw_total;
+        y1 += sw_total_y;
         if (x1 <= x0 || y1 <= y0) continue;
         int xs = floor_div(x0 - pad, SUPER) * SUPER;
-        int ys = floor_div(y0 - pad, SUPER) * SUPER;
+        int ys = floor_div(y0 - pad_y, SUPER) * SUPER;
         for (int phase = 0; phase < (single ? 1 : PHASES); phase++) {
             double shift = phase * (double)SUPER / PHASES;
-            int w = x1 + pad + SUPER - xs, h = y1 + pad - ys;
+            int w = x1 + pad + SUPER - xs, h = y1 + pad_y - ys;
             w = (w + SUPER - 1) / SUPER * SUPER;
             h = (h + SUPER - 1) / SUPER * SUPER;
             uint8_t* cov = xcalloc((size_t)w * (size_t)h, 1);
-            draw_glyph(fi, gsc, glyph, -xs + shift, -ys + ascent + drop, cov, w, h);
+            draw_glyph(fi, gsc, gsc_y, glyph, -xs + shift, -ys + ascent + drop, cov, w, h);
             uint8_t* fill = xmalloc((size_t)w * (size_t)h);
             uint8_t* outl = xmalloc((size_t)w * (size_t)h);
-            dilate(cov, fill, w, h, EMBOLDEN);
-            dilate(cov, outl, w, h, stroke + EMBOLDEN);
+            dilate(cov, fill, w, h, EMBOLDEN, EMBOLDEN);
+            dilate(cov, outl, w, h, stroke + EMBOLDEN, stroke_y + EMBOLDEN);
             int sw = w / SUPER, sh = h / SUPER;
             uint8_t* fsd = xmalloc((size_t)sw * (size_t)sh);
             uint8_t* osd = xmalloc((size_t)sw * (size_t)sh);
@@ -426,8 +438,8 @@ int font_build(const FontSet* fs, int logical_size, int outline, Buf* tex, Buf* 
     node_set(meta, "px", node_num(px_size));
     node_set(meta, "phases", node_num(PHASES));
     node_set(meta, "outline", node_num(outline));
-    node_set(meta, "ascent", node_num((double)ascent / SUPER / SCALE));
-    node_set(meta, "descent", node_num((double)descent / SUPER / SCALE));
+    node_set(meta, "ascent", node_num((double)ascent / SUPER / SCALE_Y));
+    node_set(meta, "descent", node_num((double)descent / SUPER / SCALE_Y));
     Node* glyphs = node_obj();
     int ci = 0;
     for (int i = 0; i < n; i++) {

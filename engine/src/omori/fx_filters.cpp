@@ -21,7 +21,8 @@ using gfx::Surface;
 
 static const uint32_t BLACK = 0xFF000000u;
 static const uint32_t WHITE = 0xFFFFFFFFu;
-static const real S = images::SCALE;
+using core::SX;
+using core::SY;
 
 gfx::Texture* make_texture(int w, int h, const std::vector<uint32_t>& px) {
     uint32_t* mem = (uint32_t*)gfx::alloc((size_t)w * h * 4);
@@ -251,7 +252,7 @@ void GlitchFx::render(const Frame& f, const g2d::RenderState& rs, const core::Dr
             real y0 = std::max<real>(bd.y0, f.py(ly0)), y1 = std::min<real>(bd.y1, f.py(ly1));
             if (x1 <= x0 || y1 <= y0) continue;
             if (split) gfx::set_color_mask(PROTECT[c]);
-            real sx = (bd.d + ox) * S, sy = oy * S;
+            real sx = (bd.d + ox) * SX, sy = oy * SY;
             if (scope == Scope::Screen) {
                 bool frac = std::fabs(sx - std::round(sx)) > 1e-3 || std::fabs(sy - std::round(sy)) > 1e-3;
                 core::blit(grab, x0 + sx, y0 + sy, x1 + sx, y1 + sy, x0, y0, x1, y1, WHITE, Blend::Copy, frac);
@@ -272,7 +273,7 @@ void GlitchFx::render(const Frame& f, const g2d::RenderState& rs, const core::Dr
 }
 
 void NoiseFx::render(const Frame& f, const g2d::RenderState& rs, const core::DrawFn& draw) {
-    color_pass(f, rs, draw, [&]() { core::draw_noise(f.box, noise, seed, S, f.px(0), f.py(0)); });
+    color_pass(f, rs, draw, [&]() { core::draw_noise(f.box, noise, seed, SX, SY, f.px(0), f.py(0)); });
 }
 
 CrtFx::CrtFx() {}
@@ -288,7 +289,7 @@ CrtFx::~CrtFx() {
 void CrtFx::passes(const Frame& f) {
     const Box& b = f.box;
     real W = f.w, H = f.h;
-    if (noise > 0 && noise_size > 0) core::draw_noise(b, noise, seed, noise_size * S, f.px(0), f.py(0));
+    if (noise > 0 && noise_size > 0) core::draw_noise(b, noise, seed, noise_size * SX, noise_size * SY, f.px(0), f.py(0));
     if (line_width > 0) {
         const int N = 64;
         if (!line_pos_ || built_contrast_ != line_contrast) {
@@ -370,16 +371,16 @@ void CrtFx::render(const Frame& f, const g2d::RenderState& rs, const core::DrawF
 
 void BlurFx::render(const Frame& f, const g2d::RenderState& rs, const core::DrawFn& draw) {
     const Box& b = f.box;
-    real sp = core::pixi_blur_sigma(blur, quality) * S;
+    real sigma = core::pixi_blur_sigma(blur, quality), spx = sigma * SX, spy = sigma * SY;
     if (scope == Scope::Screen) {
         draw(rs);
         core::scissor(b);
-        if (sp < 1.5) {
-            core::gaussian_screen(b, sp, sp);
+        if (std::max(spx, spy) < 1.5) {
+            core::gaussian_screen(b, spx, spy);
         } else {
             gfx::Texture* g = gfx::grab_screen();
             Box hb = core::downsample(g, b, Surface::Half0, BLACK);
-            core::gaussian_half(Surface::Half0, Surface::Half1, hb, sp * 0.5, sp * 0.5);
+            core::gaussian_half(Surface::Half0, Surface::Half1, hb, spx * 0.5, spy * 0.5);
             gfx::set_target(Surface::Screen);
             core::scissor(b);
             core::upsample(Surface::Half0, hb, b, Blend::Copy, WHITE);
@@ -393,8 +394,8 @@ void BlurFx::render(const Frame& f, const g2d::RenderState& rs, const core::Draw
         return;
     }
     Box hb = core::layers_half(f, rs, draw);
-    core::gaussian_half(Surface::Half0, Surface::Half2, hb, sp * 0.5, sp * 0.5);
-    core::gaussian_half(Surface::Half1, Surface::Half2, hb, sp * 0.5, sp * 0.5);
+    core::gaussian_half(Surface::Half0, Surface::Half2, hb, spx * 0.5, spy * 0.5);
+    core::gaussian_half(Surface::Half1, Surface::Half2, hb, spx * 0.5, spy * 0.5);
     gfx::set_target(Surface::Screen);
     core::scissor(b);
     core::composite_half(hb, b);
@@ -444,8 +445,8 @@ void BloomFx::bloom(const Box& b, real scale) {
         }
     }
     std::vector<real> offsets;
-    for (real k : kernels) offsets.push_back((k + 0.5) * pixel_size * S * 0.5);
-    Surface res = core::kawase_half(Surface::Half0, Surface::Half1, hb, offsets);
+    for (real k : kernels) offsets.push_back((k + 0.5) * pixel_size * 0.5);
+    Surface res = core::kawase_half(Surface::Half0, Surface::Half1, hb, offsets, SX, SY);
     gfx::set_target(res);
     gfx::reset_scissor();
     core::scale_box(hb, scale);
@@ -712,16 +713,16 @@ void DisplacementFx::render(const Frame& f, const g2d::RenderState& rs, const co
     const Box& b = f.box;
     Mesh m;
     m.build(b, 8.0);
-    const float inv = 1.0f / images::SCALE;
+    const float inv_x = 1.0f / images::SCALE_X, inv_y = 1.0f / images::SCALE_Y;
     const float mx = (float)mask_x, my = (float)mask_y, kx = (float)scale_x, ky = (float)scale_y;
     const float u0 = b.x0 + 0.5f, u1 = b.x1 - 0.5f, v0 = b.y0 + 0.5f, v1 = b.y1 - 0.5f;
     for (auto& p : m.v) {
-        float lx = (p.x - images::OFFSET_X) * inv, ly = (p.y - images::OFFSET_Y) * inv;
+        float lx = (p.x - images::OFFSET_X) * inv_x, ly = (p.y - images::OFFSET_Y) * inv_y;
         float r = 0.5f, g = 0.5f;
         map_->sample(lx - mx, ly - my, r, g);
         float sx = lx + (r - 0.5f) * kx, sy = ly + (g - 0.5f) * ky;
-        p.u = std::clamp(sx * images::SCALE + images::OFFSET_X, u0, u1);
-        p.v = std::clamp(sy * images::SCALE + images::OFFSET_Y, v0, v1);
+        p.u = std::clamp(sx * images::SCALE_X + images::OFFSET_X, u0, u1);
+        p.v = std::clamp(sy * images::SCALE_Y + images::OFFSET_Y, v0, v1);
     }
     warp_pass(f, rs, draw, m);
 }
