@@ -446,7 +446,7 @@ void tag_actor(int index) {
         return;
     }
     if (rpg::game_switches().value(4)) {
-        if (index != 0) {
+        if (index != 0 || !rpg::game_system().menu_enabled) {
             play_buzzer();
             return;
         }
