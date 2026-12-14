@@ -1,5 +1,6 @@
 #include "config.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -50,6 +51,7 @@ static const Field FIELDS[] = {{"alwaysDash", nullptr, &Config::always_dash},
                                {"circleConfirm", nullptr, &Config::circle_confirm},
                                {"leftStick", nullptr, &Config::left_stick},
                                {"border", nullptr, &Config::border},
+                               {"borderStyle", &Config::border_style, nullptr},
                                {nullptr, nullptr, nullptr}};
 
 void config_load() {
@@ -78,6 +80,8 @@ void config_load() {
         }
     }
     config_apply_volumes();
+    g_config.border_style = std::clamp(g_config.border_style, 0, border::CHOICES - 1);
+    border::set_theme((border::Theme)g_config.border_style);
     border::set_enabled(g_config.border);
     plat::set_stick_enabled(g_config.left_stick);
 }

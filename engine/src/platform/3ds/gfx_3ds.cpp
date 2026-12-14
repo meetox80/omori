@@ -94,6 +94,7 @@ static BorderTiles g_border_tiles;
 static std::vector<BorderRect> g_border_bars, g_border_frame;
 static uint32_t g_border_line = 0;
 static int g_border_scroll = 0;
+static int g_border_dim = 0;
 static C3D_Mtx g_bottom_proj;
 
 static Vtx* g_vtx = nullptr;
@@ -860,6 +861,11 @@ static void present_border(bool smooth) {
             present_rect(g_border[spans[i].chunk], spans[i].u, v0, spans[i].x0, (float)b.y0, spans[i].x1 - spans[i].x0, h, smooth);
     }
     for (const BorderRect& f : g_border_frame) present_fill(f, g_border_line);
+    if (g_border_dim > 0) {
+        apply_blend(Blend::Normal, false);
+        for (const BorderRect& b : g_border_bars) present_fill(b, rgba(0, 0, 0, g_border_dim));
+        apply_blend(Blend::Copy, false);
+    }
 }
 
 void border_canvas(float& x0, float& y0, float& x1, float& y1) {
@@ -880,7 +886,7 @@ static Texture* border_chunk(const BorderArt& art, int k) {
     uint16_t* data = (uint16_t*)alloc((size_t)tw * th * 2);
     if (!data) return nullptr;
     uint16_t lut[256];
-    for (int i = 0; i < 256; i++) lut[i] = to_565(border_mix(art, i));
+    for (int i = 0; i < 256; i++) lut[i] = to_565(art.palette[i]);
     std::vector<uint8_t> row((size_t)w);
     for (int y = 0; y < th; y++) {
         if (y < h) border_row(art, bt, k, y, row.data());
@@ -921,6 +927,7 @@ bool set_border(const BorderArt* art, const BorderRect* bars, int nbars, const B
 }
 
 void set_border_scroll(float x) { g_border_scroll = (int)std::floor(x); }
+void set_border_dim(int alpha) { g_border_dim = alpha; }
 
 void end_frame() {
     if (!g_in_frame) return;

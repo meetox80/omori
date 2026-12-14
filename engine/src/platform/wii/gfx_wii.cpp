@@ -802,13 +802,26 @@ static BorderTiles g_border_tiles;
 static std::vector<BorderRect> g_border_bars, g_border_frame;
 static uint32_t g_border_line = 0;
 static float g_border_scroll = 0;
+static int g_border_dim = 0;
+
+struct PresentRect {
+    float x0, y0, w, h;
+};
+
+static PresentRect present_rect(bool inset) {
+    float sx = g_wide ? 0.75f : 1.0f;
+    float k = inset && g_wide ? border_inset((float)SCREEN_H) : 1.0f;
+    float w = std::round(SCREEN_W * sx * k), h = std::round(SCREEN_H * k);
+    return {std::floor((SCREEN_W - w) * 0.5f), std::floor((SCREEN_H - h) * 0.5f), w, h};
+}
 
 void border_canvas(float& x0, float& y0, float& x1, float& y1) {
-    float sx = g_wide ? 0.75f : 1.0f, left = (SCREEN_W - SCREEN_W * sx) * 0.5f;
-    x0 = -left / sx;
-    y0 = 0;
-    x1 = (SCREEN_W - left) / sx;
-    y1 = (float)SCREEN_H;
+    PresentRect r = present_rect(true);
+    float sx = r.w / SCREEN_W, sy = r.h / SCREEN_H;
+    x0 = -r.x0 / sx;
+    y0 = -r.y0 / sy;
+    x1 = (SCREEN_W - r.x0) / sx;
+    y1 = (SCREEN_H - r.y0) / sy;
 }
 
 static Texture* border_chunk(const BorderArt& art, int k) {
@@ -827,7 +840,7 @@ static Texture* border_chunk(const BorderArt& art, int k) {
     }
     uint16_t lut[256];
     for (int i = 0; i < 256; i++) {
-        uint32_t c = border_mix(art, i);
+        uint32_t c = art.palette[i];
         uint32_t r = ((c & 255) * 31 + 127) / 255, g = (((c >> 8) & 255) * 63 + 127) / 255, b = (((c >> 16) & 255) * 31 + 127) / 255;
         lut[i] = (uint16_t)((r << 11) | (g << 5) | b);
     }
@@ -875,13 +888,15 @@ bool set_border(const BorderArt* art, const BorderRect* bars, int nbars, const B
 }
 
 void set_border_scroll(float x) { g_border_scroll = x; }
+void set_border_dim(int alpha) { g_border_dim = alpha; }
 
-static void present_border(float x0, float sx) {
+static void present_border(const PresentRect& r) {
+    float x0 = r.x0, top = r.y0, sx = r.w / SCREEN_W, sy = r.h / SCREEN_H;
     setup_tev(Src::Replace, Term::None, 0, 0);
     set_blend(Blend::Copy);
     BorderSpan spans[BORDER_SPANS];
     for (const BorderRect& b : g_border_bars) {
-        float v0 = (float)(b.y0 - g_border_tiles.y0), v1 = v0 + (float)(b.y1 - b.y0), y0 = (float)b.y0, y1 = (float)b.y1;
+        float v0 = (float)(b.y0 - g_border_tiles.y0), v1 = v0 + (float)(b.y1 - b.y0), y0 = top + b.y0 * sy, y1 = top + b.y1 * sy;
         int n = border_spans(g_border_tiles, b, g_border_scroll, spans);
         for (int i = 0; i < n; i++) {
             const BorderSpan& p = spans[i];
@@ -896,8 +911,16 @@ static void present_border(float x0, float sx) {
     }
     setup_tev(Src::Color, Term::None, 0, 0);
     for (const BorderRect& f : g_border_frame) {
-        float fx0 = x0 + f.x0 * sx, fx1 = x0 + f.x1 * sx, fy0 = (float)f.y0, fy1 = (float)f.y1;
+        float fx0 = x0 + f.x0 * sx, fx1 = x0 + f.x1 * sx, fy0 = top + f.y0 * sy, fy1 = top + f.y1 * sy;
         Vtx q[4] = {{fx0, fy0, 0, 0, g_border_line}, {fx1, fy0, 0, 0, g_border_line}, {fx1, fy1, 0, 0, g_border_line}, {fx0, fy1, 0, 0, g_border_line}};
+        emit(q, 4, true, 0.0f);
+    }
+    if (g_border_dim <= 0) return;
+    set_blend(Blend::Normal);
+    uint32_t veil = rgba(0, 0, 0, g_border_dim);
+    for (const BorderRect& b : g_border_bars) {
+        float fx0 = x0 + b.x0 * sx, fx1 = x0 + b.x1 * sx, fy0 = top + b.y0 * sy, fy1 = top + b.y1 * sy;
+        Vtx q[4] = {{fx0, fy0, 0, 0, veil}, {fx1, fy0, 0, 0, veil}, {fx1, fy1, 0, 0, veil}, {fx0, fy1, 0, 0, veil}};
         emit(q, 4, true, 0.0f);
     }
 }
@@ -948,17 +971,18 @@ void end_frame() {
     save_efb(Surface::Screen);
     if (g_wide) {
         GX_SetScissor(0, 0, SCREEN_W, SCREEN_H);
-        float w = SCREEN_W * 0.75f, x0 = (SCREEN_W - w) * 0.5f;
+        PresentRect r = present_rect(!g_border.empty());
+        float x0 = r.x0, y0 = r.y0, w = r.w, h = r.h;
         if (!g_border.empty()) {
-            present_border(x0, 0.75f);
+            present_border(r);
         } else {
             fill_rect(SCREEN_W, SCREEN_H, 0xFF000000u, -1.0f);
         }
         Texture& t = g_surface[(int)Surface::Screen].tex;
-        Vtx q[4] = {{x0, 0, 0, 0, 0xFFFFFFFFu},
-                    {x0 + w, 0, (float)SCREEN_W / t.tw, 0, 0xFFFFFFFFu},
-                    {x0 + w, (float)SCREEN_H, (float)SCREEN_W / t.tw, (float)SCREEN_H / t.th, 0xFFFFFFFFu},
-                    {x0, (float)SCREEN_H, 0, (float)SCREEN_H / t.th, 0xFFFFFFFFu}};
+        Vtx q[4] = {{x0, y0, 0, 0, 0xFFFFFFFFu},
+                    {x0 + w, y0, (float)SCREEN_W / t.tw, 0, 0xFFFFFFFFu},
+                    {x0 + w, y0 + h, (float)SCREEN_W / t.tw, (float)SCREEN_H / t.th, 0xFFFFFFFFu},
+                    {x0, y0 + h, 0, (float)SCREEN_H / t.th, 0xFFFFFFFFu}};
         setup_tev(Src::Replace, Term::None, 0, 0);
         set_blend(Blend::Copy);
         bind(&t, true, false);

@@ -742,12 +742,13 @@ static BorderTiles g_border_tiles;
 static std::vector<BorderRect> g_border_bars, g_border_frame;
 static uint32_t g_border_line = 0;
 static float g_border_scroll = 0;
+static int g_border_dim = 0;
 
 struct PresentRect {
     float x0, y0, w, h;
 };
 
-static PresentRect present_rect() {
+static PresentRect present_rect(bool inset) {
     float aw = (float)g_display_w, ah = (float)g_display_h, ax = 0.0f, ay = 0.0f;
     if (g_overscan) {
         ax = (float)(g_display_w / 28);
@@ -762,11 +763,16 @@ static PresentRect present_rect() {
         w = aw;
         h = w * pixel_aspect * 0.75f;
     }
+    float limit = (float)g_display_h * border_inset((float)g_display_h);
+    if (inset && h > limit) {
+        w *= limit / h;
+        h = limit;
+    }
     return {ax + (aw - w) * 0.5f, ay + (ah - h) * 0.5f, w, h};
 }
 
 void border_canvas(float& x0, float& y0, float& x1, float& y1) {
-    PresentRect r = present_rect();
+    PresentRect r = present_rect(true);
     float sx = r.w / SCREEN_W, sy = r.h / SCREEN_H;
     x0 = -r.x0 / sx;
     y0 = -r.y0 / sy;
@@ -804,6 +810,7 @@ bool set_border(const BorderArt* art, const BorderRect* bars, int nbars, const B
 }
 
 void set_border_scroll(float x) { g_border_scroll = x; }
+void set_border_dim(int alpha) { g_border_dim = alpha; }
 
 static void present_border(const PresentRect& r, int y, int bh) {
     float sx = r.w / SCREEN_W, sy = r.h / SCREEN_H;
@@ -831,6 +838,14 @@ static void present_border(const PresentRect& r, int y, int bh) {
         Vtx q[4] = {vtx(fx0, fy0, 0, 0, g_border_line), vtx(fx1, fy0, 0, 0, g_border_line), vtx(fx1, fy1, 0, 0, g_border_line), vtx(fx0, fy1, 0, 0, g_border_line)};
         emit(PROG_COLOR, false, nullptr, false, false, nullptr, Blend::Copy, MASK_RGBA, ST_OFF, q, 4, true, g_display_w, bh, y, -1);
     }
+    if (g_border_dim <= 0) return;
+    uint32_t veil = rgba(0, 0, 0, g_border_dim);
+    for (const BorderRect& b : g_border_bars) {
+        float fx0 = r.x0 + b.x0 * sx, fx1 = r.x0 + b.x1 * sx, fy0 = r.y0 + b.y0 * sy, fy1 = r.y0 + b.y1 * sy;
+        if (fy1 <= y || fy0 >= y + bh) continue;
+        Vtx q[4] = {vtx(fx0, fy0, 0, 0, veil), vtx(fx1, fy0, 0, 0, veil), vtx(fx1, fy1, 0, 0, veil), vtx(fx0, fy1, 0, 0, veil)};
+        emit(PROG_COLOR, false, nullptr, false, false, nullptr, Blend::Normal, MASK_RGBA, ST_OFF, q, 4, true, g_display_w, bh, y, -1);
+    }
 }
 
 static void present_frame() {
@@ -839,7 +854,7 @@ static void present_frame() {
         resolve(i, &g_surface[i].tex.s);
         g_surface[i].dirty = false;
     }
-    PresentRect r = present_rect();
+    PresentRect r = present_rect(!g_border.empty());
     float x0 = r.x0, y0 = r.y0, w = r.w, h = r.h;
     float scale = h / SCREEN_H;
     if (scale < 1.0f) scale = 1.0f;

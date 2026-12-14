@@ -41,6 +41,7 @@ static BorderTiles g_border_tiles;
 static std::vector<BorderRect> g_border_bars, g_border_frame;
 static uint32_t g_border_line = 0;
 static int g_border_scroll = 0;
+static int g_border_dim = 0;
 
 static const int DITHER[4][4] = {{-4, 0, -3, 1}, {2, -2, 3, -1}, {-3, 1, -4, 0}, {3, -1, 2, -2}};
 
@@ -204,6 +205,17 @@ void end_frame() {
             for (int x = std::max(f.x0, 0); x < std::min(f.x1, p.w); x++) p.px[(size_t)y * p.stride + x] = g_border_line;
         }
     }
+    if (g_border_dim > 0) {
+        uint32_t keep = (uint32_t)(255 - g_border_dim);
+        for (const BorderRect& b : g_border_bars) {
+            for (int y = std::max(b.y0, 0); y < std::min(b.y1, p.h); y++) {
+                for (int x = std::max(b.x0, 0); x < std::min(b.x1, p.w); x++) {
+                    uint32_t& d = p.px[(size_t)y * p.stride + x];
+                    d = 0xFF000000u | (((d & 0xFF) * keep / 255)) | ((((d >> 8) & 0xFF) * keep / 255) << 8) | ((((d >> 16) & 0xFF) * keep / 255) << 16);
+                }
+            }
+        }
+    }
 }
 
 void border_canvas(float& x0, float& y0, float& x1, float& y1) {
@@ -229,6 +241,7 @@ bool set_border(const BorderArt* art, const BorderRect* bars, int nbars, const B
 }
 
 void set_border_scroll(float x) { g_border_scroll = (int)std::floor(x); }
+void set_border_dim(int alpha) { g_border_dim = alpha; }
 
 int list_peak_bytes() { return 0; }
 

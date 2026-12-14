@@ -651,15 +651,17 @@ static BorderTiles g_border_tiles;
 static std::vector<BorderRect> g_border_bars, g_border_frame;
 static uint32_t g_border_line = 0;
 static float g_border_scroll = 0;
+static int g_border_dim = 0;
 
 static float present_width() { return (float)g_display_h * (4.0f / 3.0f) * ((float)g_display_w / (float)g_display_h) / g_display_aspect; }
 
 void border_canvas(float& x0, float& y0, float& x1, float& y1) {
-    float w = present_width(), sx = w / SCREEN_W, left = (g_display_w - w) * 0.5f;
+    float inset = border_inset((float)g_display_h), w = present_width() * inset, h = g_display_h * inset;
+    float sx = w / SCREEN_W, sy = h / SCREEN_H, left = (g_display_w - w) * 0.5f, above = (g_display_h - h) * 0.5f;
     x0 = -left / sx;
-    y0 = 0;
+    y0 = -above / sy;
     x1 = (g_display_w - left) / sx;
-    y1 = (float)SCREEN_H;
+    y1 = (g_display_h - above) / sy;
 }
 
 static void clear_border() {
@@ -692,6 +694,7 @@ bool set_border(const BorderArt* art, const BorderRect* bars, int nbars, const B
 }
 
 void set_border_scroll(float x) { g_border_scroll = x; }
+void set_border_dim(int alpha) { g_border_dim = alpha; }
 
 static void present_border(float x0, float top, float sx, float sy, float scale) {
     const u32 mask = GCM_COLOR_MASK_R | GCM_COLOR_MASK_G | GCM_COLOR_MASK_B;
@@ -719,6 +722,13 @@ static void present_border(float x0, float top, float sx, float sy, float scale)
         Vtx q[4] = {vtx(fx0, fy0, 0, 0, g_border_line), vtx(fx1, fy0, 0, 0, g_border_line), vtx(fx1, fy1, 0, 0, g_border_line), vtx(fx0, fy1, 0, 0, g_border_line)};
         draw_now(PROG_COLOR, nullptr, nullptr, Blend::Copy, false, false, mask, q, 4, true, g_display_w, g_display_h);
     }
+    if (g_border_dim <= 0) return;
+    uint32_t veil = rgba(0, 0, 0, g_border_dim);
+    for (const BorderRect& b : g_border_bars) {
+        float fx0 = x0 + b.x0 * sx, fx1 = x0 + b.x1 * sx, fy0 = top + b.y0 * sy, fy1 = top + b.y1 * sy;
+        Vtx q[4] = {vtx(fx0, fy0, 0, 0, veil), vtx(fx1, fy0, 0, 0, veil), vtx(fx1, fy1, 0, 0, veil), vtx(fx0, fy1, 0, 0, veil)};
+        draw_now(PROG_COLOR, nullptr, nullptr, Blend::Normal, false, false, mask, q, 4, true, g_display_w, g_display_h);
+    }
 }
 
 static bool flip_done() {
@@ -743,8 +753,9 @@ static void present_frame() {
         rsxSetClearColor(g_ctx, 0xFF000000u);
         rsxClearSurface(g_ctx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A);
     }
-    float h = g_display_h * g_display_safe;
-    float w = present_width() * g_display_safe;
+    float fit = g_border.empty() ? g_display_safe : std::min(g_display_safe, border_inset((float)g_display_h));
+    float h = g_display_h * fit;
+    float w = present_width() * fit;
     float x0 = (g_display_w - w) * 0.5f;
     float y0 = (g_display_h - h) * 0.5f;
     float scale = h / SCREEN_H;

@@ -8,6 +8,7 @@
 #include "../rpg/config.h"
 #include "../rpg/data.h"
 #include "../rpg/input.h"
+#include "border_area.h"
 #include "profile.h"
 #include "scenes.h"
 #include "ui_util.h"
@@ -75,6 +76,8 @@ void restore_default_config() {
     cfg.left_stick = false;
     plat::set_stick_enabled(false);
     cfg.border = true;
+    cfg.border_style = 0;
+    border::set_theme(border::Theme::Headspace);
     border::set_enabled(true);
     cfg.bgm_volume = 70;
     cfg.bgs_volume = 90;
@@ -192,10 +195,11 @@ void WindowOmoMenuOptionsGeneral::make_options_list() {
         Option option;
         option.name = "border";
         option.header = "BORDER:";
-        for (size_t i = 0; i < toggle["options"].size(); i++) option.options.push_back(data::js_string(toggle["options"][i]));
-        option.help_text = "Show a moving space background and a frame around the game.";
-        option.spacing = toggle["spacing"].num();
-        option.index = rpg::config().border ? 0 : 1;
+        option.options = {"DEFAULT", "OMORI", "AUBREY", "KEL", "HERO", "MARI", "BASIL", data::js_string(toggle["options"][1])};
+        option.help_text = "A frame around the game. Some places show their own.";
+        option.cycle = true;
+        const rpg::Config& cfg = rpg::config();
+        option.index = cfg.border ? std::clamp(cfg.border_style, 0, border::CHOICES - 1) : border::CHOICES;
         options_list.push_back(std::move(option));
     }
 }
@@ -208,6 +212,10 @@ void WindowOmoMenuOptionsGeneral::draw_item(int index) {
 
 void WindowOmoMenuOptionsGeneral::draw_option_segment(const Option& data, const ItemRect& rect) {
     c().draw_text(data.header, rect.x + 50, rect.y, rect.width, 24, "left");
+    if (data.cycle) {
+        c().draw_text("<  " + data.options[(size_t)data.index] + "  >", rect.x + 100, rect.y + 35, rect.width, 24, "left");
+        return;
+    }
     for (size_t i = 0; i < data.options.size(); i++) {
         double x = rect.x + (100 + (i * data.spacing));
         if (data.icons) draw_button_icon(&c(), data.options[i], x, rect.y + 35);
@@ -260,7 +268,7 @@ void WindowOmoMenuOptionsGeneral::update_cursor() {
             ItemRect r = item_rect(real_index);
             sprite->set_color_tone(selected ? on : off);
             sprite->active_ = selected;
-            sprite->x = (r.x + 65) + (data.index * data.spacing);
+            sprite->x = (r.x + 65) + (data.cycle ? 0 : data.index * data.spacing);
             sprite->y = r.y + 60;
             sprite->visible = height() >= sprite->y + sprite->height();
         } else {
@@ -284,8 +292,14 @@ void WindowOmoMenuOptionsGeneral::process_option_command() {
         plat::set_stick_enabled(cfg.left_stick);
     }
     else if (data.name == "border") {
-        cfg.border = data.index == 0;
+        cfg.border = data.index < border::CHOICES;
+        if (cfg.border) {
+            cfg.border_style = data.index;
+            preview_border();
+            border::set_theme((border::Theme)cfg.border_style);
+        }
         border::set_enabled(cfg.border);
+        redraw_item(idx);
     }
 }
 

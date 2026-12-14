@@ -25,6 +25,7 @@ struct Config {
     bool circle_confirm = false;
     bool left_stick = false;
     bool border = true;
+    int border_style = 0;
 };
 
 Config& config();

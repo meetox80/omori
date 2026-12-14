@@ -12,6 +12,7 @@
 #include "../core/fs.h"
 #include "../core/image.h"
 #include "../core/loader.h"
+#include "../omori/border_area.h"
 #include "../omori/bottom_screen.h"
 #include "../omori/video.h"
 #include "../platform/audio_out.h"
@@ -510,6 +511,7 @@ void run(SceneFactory first) {
             }
             update_scene();
             ui::bottom::update();
+            ui::update_border();
             border::update();
             if (plat::debug_reset() && game_objects_exist()) {
                 rpg::GameScreen& screen = game_screen();

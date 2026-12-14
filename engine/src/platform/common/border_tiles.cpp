@@ -31,17 +31,14 @@ BorderTiles border_tiles(const BorderArt& art, const BorderRect* bars, int nbars
 
 int border_chunk_width(const BorderTiles& t, int k) { return std::min(t.chunk_w, t.period - k * t.chunk_w) + 2 * t.margin; }
 
-uint32_t border_mix(const BorderArt& art, int level) {
-    uint32_t c = 0xFF000000u;
-    for (int s = 0; s < 24; s += 8) {
-        int a = (int)((art.back >> s) & 255), b = (int)((art.line >> s) & 255);
-        c |= (uint32_t)((a * (255 - level) + b * level + 127) / 255) << s;
-    }
-    return c;
+float border_inset(float display_h) {
+    float h = std::floor(display_h * (8.0f / 9.0f)), k = h / 480.0f, whole = std::round(k);
+    if (whole >= 1 && std::fabs(k - whole) < 0.01f) h = 480.0f * whole;
+    return h / display_h;
 }
 
 void border_row(const BorderArt& art, const BorderTiles& t, int k, int y, uint8_t* out) {
-    const uint8_t* row = art.levels + (size_t)wrap(t.y0 + y - art.oy, art.h) * art.w;
+    const uint8_t* row = art.pixels + (size_t)wrap(t.y0 + y - art.oy, art.h) * art.w;
     int x = wrap(k * t.chunk_w - t.margin - art.ox, art.w), w = border_chunk_width(t, k);
     for (int i = 0; i < w; i++) {
         out[i] = row[x];
@@ -53,13 +50,11 @@ uint32_t* border_chunk_rgba(const BorderArt& art, const BorderTiles& t, int k) {
     int w = border_chunk_width(t, k);
     uint32_t* px = (uint32_t*)alloc((size_t)w * t.rows * 4);
     if (!px) return nullptr;
-    uint32_t lut[256];
-    for (int i = 0; i < 256; i++) lut[i] = border_mix(art, i);
     std::vector<uint8_t> row((size_t)w);
     for (int y = 0; y < t.rows; y++) {
         border_row(art, t, k, y, row.data());
         uint32_t* d = px + (size_t)y * w;
-        for (int x = 0; x < w; x++) d[x] = lut[row[x]];
+        for (int x = 0; x < w; x++) d[x] = art.palette[row[x]];
     }
     return px;
 }

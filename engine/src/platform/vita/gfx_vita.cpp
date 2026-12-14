@@ -956,14 +956,24 @@ static BorderTiles g_border_tiles;
 static std::vector<BorderRect> g_border_bars, g_border_frame;
 static uint32_t g_border_line = 0;
 static float g_border_scroll = 0;
+static int g_border_dim = 0;
+
+struct PresentRect {
+    float x0, y0, w, h, scale;
+};
+
+static PresentRect present_rect(bool inset) {
+    float h = (float)DISPLAY_H * (inset ? border_inset((float)DISPLAY_H) : 1.0f);
+    float scale = h / SCREEN_H, w = SCREEN_W * scale;
+    return {std::floor((DISPLAY_W - w) * 0.5f), std::floor((DISPLAY_H - h) * 0.5f), w, h, scale};
+}
 
 void border_canvas(float& x0, float& y0, float& x1, float& y1) {
-    float scale = (float)DISPLAY_H / SCREEN_H;
-    float left = (DISPLAY_W - SCREEN_W * scale) * 0.5f;
-    x0 = -left / scale;
-    y0 = 0;
-    x1 = (DISPLAY_W - left) / scale;
-    y1 = (float)SCREEN_H;
+    PresentRect r = present_rect(true);
+    x0 = -r.x0 / r.scale;
+    y0 = -r.y0 / r.scale;
+    x1 = (DISPLAY_W - r.x0) / r.scale;
+    y1 = (DISPLAY_H - r.y0) / r.scale;
 }
 
 static void clear_border() {
@@ -996,11 +1006,13 @@ bool set_border(const BorderArt* art, const BorderRect* bars, int nbars, const B
 }
 
 void set_border_scroll(float x) { g_border_scroll = x; }
+void set_border_dim(int alpha) { g_border_dim = alpha; }
 
-static void present_border(float x0, float scale, uint8_t mask) {
+static void present_border(const PresentRect& r, uint8_t mask) {
+    float x0 = r.x0, top = r.y0, scale = r.scale;
     BorderSpan spans[BORDER_SPANS];
     for (const BorderRect& b : g_border_bars) {
-        float v0 = (float)(b.y0 - g_border_tiles.y0), v1 = v0 + (float)(b.y1 - b.y0), y0 = b.y0 * scale, y1 = b.y1 * scale;
+        float v0 = (float)(b.y0 - g_border_tiles.y0), v1 = v0 + (float)(b.y1 - b.y0), y0 = top + b.y0 * scale, y1 = top + b.y1 * scale;
         int n = border_spans(g_border_tiles, b, g_border_scroll, spans);
         for (int i = 0; i < n; i++) {
             const BorderSpan& p = spans[i];
@@ -1013,9 +1025,16 @@ static void present_border(float x0, float scale, uint8_t mask) {
         }
     }
     for (const BorderRect& f : g_border_frame) {
-        float fx0 = x0 + f.x0 * scale, fx1 = x0 + f.x1 * scale, fy0 = f.y0 * scale, fy1 = f.y1 * scale;
+        float fx0 = x0 + f.x0 * scale, fx1 = x0 + f.x1 * scale, fy0 = top + f.y0 * scale, fy1 = top + f.y1 * scale;
         Vtx q[4] = {{fx0, fy0, 0, 0, g_border_line}, {fx1, fy0, 0, 0, g_border_line}, {fx0, fy1, 0, 0, g_border_line}, {fx1, fy1, 0, 0, g_border_line}};
         draw_now(PROG_COLOR, nullptr, nullptr, Blend::Copy, false, false, mask, false, q, 4, true, nullptr);
+    }
+    if (g_border_dim <= 0) return;
+    uint32_t veil = rgba(0, 0, 0, g_border_dim);
+    for (const BorderRect& b : g_border_bars) {
+        float fx0 = x0 + b.x0 * scale, fx1 = x0 + b.x1 * scale, fy0 = top + b.y0 * scale, fy1 = top + b.y1 * scale;
+        Vtx q[4] = {{fx0, fy0, 0, 0, veil}, {fx1, fy0, 0, 0, veil}, {fx0, fy1, 0, 0, veil}, {fx1, fy1, 0, 0, veil}};
+        draw_now(PROG_COLOR, nullptr, nullptr, Blend::Normal, false, false, mask, false, q, 4, true, nullptr);
     }
 }
 
@@ -1025,15 +1044,15 @@ static void present_frame() {
     scene_state(DISPLAY_W, DISPLAY_H);
     apply_stencil(Stencil::Off);
     const uint8_t rgb = SCE_GXM_COLOR_MASK_R | SCE_GXM_COLOR_MASK_G | SCE_GXM_COLOR_MASK_B;
-    float scale = (float)DISPLAY_H / SCREEN_H;
-    float w = SCREEN_W * scale, x0 = (DISPLAY_W - w) * 0.5f;
+    PresentRect r = present_rect(!g_border.empty());
+    float x0 = r.x0, y0 = r.y0, w = r.w, h = r.h, scale = r.scale;
     if (!g_border.empty()) {
-        present_border(x0, scale, rgb | SCE_GXM_COLOR_MASK_A);
+        present_border(r, rgb | SCE_GXM_COLOR_MASK_A);
     } else {
         Vtx bg[4] = {{0, 0, 0, 0, 0xFF000000u}, {DISPLAY_W, 0, 0, 0, 0xFF000000u}, {0, DISPLAY_H, 0, 0, 0xFF000000u}, {DISPLAY_W, DISPLAY_H, 0, 0, 0xFF000000u}};
         draw_now(PROG_COLOR, nullptr, nullptr, Blend::Copy, false, false, rgb | SCE_GXM_COLOR_MASK_A, false, bg, 4, true, nullptr);
     }
-    Vtx q[4] = {{x0, 0, 0, 0, 0xFFFFFFFFu}, {x0 + w, 0, 1, 0, 0xFFFFFFFFu}, {x0, DISPLAY_H, 0, 1, 0xFFFFFFFFu}, {x0 + w, DISPLAY_H, 1, 1, 0xFFFFFFFFu}};
+    Vtx q[4] = {{x0, y0, 0, 0, 0xFFFFFFFFu}, {x0 + w, y0, 1, 0, 0xFFFFFFFFu}, {x0, y0 + h, 0, 1, 0xFFFFFFFFu}, {x0 + w, y0 + h, 1, 1, 0xFFFFFFFFu}};
     const float u[5] = {(float)SCREEN_W, (float)SCREEN_H, 1.0f / SCREEN_W, 1.0f / SCREEN_H, scale};
     draw_now(PROG_PRESENT, &g_surface_tex[(int)Surface::Screen], nullptr, Blend::Copy, true, false, rgb, false, q, 4, true, u);
     sceGxmEndScene(g_ctx, nullptr, nullptr);

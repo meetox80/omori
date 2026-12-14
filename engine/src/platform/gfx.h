@@ -32,9 +32,10 @@ struct BorderRect {
 };
 
 struct BorderArt {
-    const uint8_t* levels;
+    const uint8_t* pixels;
     int w, h, ox, oy;
-    uint32_t back, line;
+    const uint32_t* palette;
+    uint32_t line;
 };
 
 inline uint32_t rgba(int r, int g, int b, int a = 255) {
@@ -108,6 +109,7 @@ void set_evict_handler(bool (*fn)());
 void border_canvas(float& x0, float& y0, float& x1, float& y1);
 bool set_border(const BorderArt* art, const BorderRect* bars, int nbars, const BorderRect* frame, int nframe);
 void set_border_scroll(float x);
+void set_border_dim(int alpha);
 const uint32_t* framebuffer();
 bool capture(uint32_t* out, int out_stride);
 bool capture_row(int y, int x, int w, uint32_t* out);

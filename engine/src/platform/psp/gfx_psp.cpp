@@ -107,6 +107,7 @@ static BorderTiles g_border_tiles;
 static std::vector<BorderRect> g_border_bars, g_border_frame;
 static uint32_t g_border_line = 0;
 static int g_border_scroll = 0;
+static int g_border_dim = 0;
 static const ScePspIMatrix4 g_dither = {{-4, 0, -3, 1}, {2, -2, 3, -1}, {-3, 1, -4, 0}, {3, -1, 2, -2}};
 
 constexpr size_t ARENA_BYTES = 20u << 20;
@@ -605,6 +606,9 @@ static void draw_border() {
         }
     }
     for (const BorderRect& f : g_border_frame) fill((float)f.x0, (float)f.y0, (float)f.x1, (float)f.y1, g_border_line, Blend::Copy);
+    if (g_border_dim > 0) {
+        for (const BorderRect& b : g_border_bars) fill((float)b.x0, (float)b.y0, (float)b.x1, (float)b.y1, rgba(0, 0, 0, g_border_dim), Blend::Normal);
+    }
     flush();
 }
 
@@ -618,27 +622,22 @@ void border_canvas(float& x0, float& y0, float& x1, float& y1) {
 static Texture* border_chunk(const BorderArt& art, int k) {
     const BorderTiles& bt = g_border_tiles;
     int w = border_chunk_width(bt, k), h = bt.rows;
-    int stride = (w + 31) & ~31, rows = (h + 7) & ~7, bw = stride / 2;
-    size_t bytes = (size_t)bw * rows;
+    int stride = (w + 31) & ~31, rows = (h + 7) & ~7;
+    size_t bytes = (size_t)stride * rows;
     uint8_t* px = (uint8_t*)alloc(bytes);
-    uint32_t* clut = (uint32_t*)alloc(16 * 4);
+    uint32_t* clut = (uint32_t*)alloc(256 * 4);
     if (!px || !clut) {
         release(px);
         release(clut);
         return nullptr;
     }
     std::memset(px, 0, bytes);
-    for (int i = 0; i < 16; i++) clut[i] = border_mix(art, i * 17);
-    uint8_t index[256];
-    for (int i = 0; i < 256; i++) index[i] = (uint8_t)((i * 15 + 127) / 255);
+    std::memcpy(clut, art.palette, 256 * 4);
     std::vector<uint8_t> row((size_t)w);
     for (int y = 0; y < h; y++) {
         border_row(art, bt, k, y, row.data());
-        uint8_t* block = px + (size_t)(y / 8) * (bw / 16) * 128 + (y % 8) * 16;
-        for (int x = 0; x < w; x++) {
-            int xb = x / 2;
-            block[(xb / 16) * 128 + xb % 16] |= (uint8_t)(index[row[x]] << ((x & 1) * 4));
-        }
+        uint8_t* block = px + (size_t)(y / 8) * (stride / 16) * 128 + (y % 8) * 16;
+        for (int x = 0; x < w; x++) block[(x / 16) * 128 + x % 16] = row[x];
     }
     Texture* t = new Texture();
     t->w = w;
@@ -647,13 +646,13 @@ static Texture* border_chunk(const BorderArt& art, int k) {
     t->rows = rows;
     t->tw = pow2(w);
     t->th = pow2(h);
-    t->psm = GU_PSM_T4;
+    t->psm = GU_PSM_T8;
     t->swizzled = true;
     t->pixels = px;
     t->palette = clut;
-    t->bytes = bytes + 64;
+    t->bytes = bytes + 256 * 4;
     sceKernelDcacheWritebackRange(px, (unsigned int)bytes);
-    sceKernelDcacheWritebackRange(clut, 64);
+    sceKernelDcacheWritebackRange(clut, 256 * 4);
     return t;
 }
 
@@ -683,6 +682,7 @@ bool set_border(const BorderArt* art, const BorderRect* bars, int nbars, const B
 }
 
 void set_border_scroll(float x) { g_border_scroll = (int)std::floor(x); }
+void set_border_dim(int alpha) { g_border_dim = alpha; }
 
 void end_frame() {
     flush();

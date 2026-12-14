@@ -17,7 +17,7 @@ constexpr int BORDER_SPANS = 8;
 
 BorderTiles border_tiles(const BorderArt& art, const BorderRect* bars, int nbars, int max_w, int margin);
 int border_chunk_width(const BorderTiles& t, int k);
-uint32_t border_mix(const BorderArt& art, int level);
+float border_inset(float display_h);
 void border_row(const BorderArt& art, const BorderTiles& t, int k, int y, uint8_t* out);
 uint32_t* border_chunk_rgba(const BorderArt& art, const BorderTiles& t, int k);
 int border_spans(const BorderTiles& t, const BorderRect& bar, float scroll, BorderSpan* out);

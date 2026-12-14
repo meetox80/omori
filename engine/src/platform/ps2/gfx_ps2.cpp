@@ -1379,6 +1379,7 @@ void border_canvas(float& x0, float& y0, float& x1, float& y1) {
 bool set_border(const BorderArt* art, const BorderRect*, int, const BorderRect*, int) { return !art; }
 
 void set_border_scroll(float) {}
+void set_border_dim(int) {}
 
 int list_peak_bytes() { return g_peak_qw * 16; }
 

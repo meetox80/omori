@@ -57,6 +57,7 @@ public:
         double spacing = 0;
         int index = 0;
         bool icons = false;
+        bool cycle = false;
     };
 
     void initialize();

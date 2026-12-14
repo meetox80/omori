@@ -673,17 +673,23 @@ static BorderTiles g_border_tiles;
 static std::vector<BorderRect> g_border_bars, g_border_frame;
 static uint32_t g_border_line = 0;
 static float g_border_scroll = 0;
+static int g_border_dim = 0;
 
 struct PresentRect {
     float x0, y0, w, h;
 };
 
-static PresentRect present_rect(int dw, int dh) {
+static PresentRect present_rect(int dw, int dh, bool inset) {
     float h = (float)dh;
     float w = h * (4.0f / 3.0f);
     if (w > dw) {
         w = (float)dw;
         h = w * 0.75f;
+    }
+    float limit = (float)dh * border_inset((float)dh);
+    if (inset && h > limit) {
+        w = std::round(w * limit / h);
+        h = std::round(limit);
     }
     return {std::floor((dw - w) * 0.5f), std::floor((dh - h) * 0.5f), w, h};
 }
@@ -697,7 +703,7 @@ void border_canvas(float& x0, float& y0, float& x1, float& y1) {
         GX2ColorBuffer* cb = i ? WHBGfxGetDRCColourBuffer() : WHBGfxGetTVColourBuffer();
         if (!cb) continue;
         int dw = (int)cb->surface.width, dh = (int)cb->surface.height;
-        PresentRect r = present_rect(dw, dh);
+        PresentRect r = present_rect(dw, dh, true);
         float sx = r.w / SCREEN_W, sy = r.h / SCREEN_H;
         x0 = std::min(x0, -r.x0 / sx);
         y0 = std::min(y0, -r.y0 / sy);
@@ -736,6 +742,7 @@ bool set_border(const BorderArt* art, const BorderRect* bars, int nbars, const B
 }
 
 void set_border_scroll(float x) { g_border_scroll = x; }
+void set_border_dim(int alpha) { g_border_dim = alpha; }
 
 static void present_border(const PresentRect& r, int dw, int dh) {
     float sx = r.w / SCREEN_W, sy = r.h / SCREEN_H;
@@ -766,6 +773,13 @@ static void present_border(const PresentRect& r, int dw, int dh) {
         Vtx q[4] = {vtx(fx0, fy0, 0, 0, g_border_line), vtx(fx1, fy0, 0, 0, g_border_line), vtx(fx1, fy1, 0, 0, g_border_line), vtx(fx0, fy1, 0, 0, g_border_line)};
         emit(PROG_COLOR, false, nullptr, false, false, false, Blend::Copy, MASK_RGBA, ST_OFF, q, 4, true, dw, dh);
     }
+    if (g_border_dim <= 0) return;
+    uint32_t veil = rgba(0, 0, 0, g_border_dim);
+    for (const BorderRect& b : g_border_bars) {
+        float fx0 = r.x0 + b.x0 * sx, fx1 = r.x0 + b.x1 * sx, fy0 = r.y0 + b.y0 * sy, fy1 = r.y0 + b.y1 * sy;
+        Vtx q[4] = {vtx(fx0, fy0, 0, 0, veil), vtx(fx1, fy0, 0, 0, veil), vtx(fx1, fy1, 0, 0, veil), vtx(fx0, fy1, 0, 0, veil)};
+        emit(PROG_COLOR, false, nullptr, false, false, false, Blend::Normal, MASK_RGBA, ST_OFF, q, 4, true, dw, dh);
+    }
 }
 
 static void present_to(bool tv) {
@@ -775,7 +789,7 @@ static void present_to(bool tv) {
     if (g_border.empty()) WHBGfxClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     base_state();
     int dw = (int)cb->surface.width, dh = (int)cb->surface.height;
-    PresentRect r = present_rect(dw, dh);
+    PresentRect r = present_rect(dw, dh, !g_border.empty());
     float x0 = r.x0, y0 = r.y0, w = r.w, h = r.h;
     float scale = std::max(1.0f, h / SCREEN_H);
     g_present_size[4] = scale;
