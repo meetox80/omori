@@ -854,7 +854,12 @@ int assets_build_smdh(Game* g, Node* atlas, Buf* out) {
     Buf png = {0};
     if (game_read(g, "icon/icon.png", &png)) src = img_load_png(png.data, png.len);
     buf_free(&png);
-    if (!src) src = atlas_virtual(g, atlas, "img/pictures/OMO_TITLE_WS.png");
+    TitleArt t;
+    if (!src && title_art(g, atlas, &t)) {
+        src = t.mark;
+        t.mark = NULL;
+        title_art_free(&t);
+    }
     if (!src) {
         log_msg("  warning: the game icon is missing, the HOME menu will show no icon");
         return 0;
