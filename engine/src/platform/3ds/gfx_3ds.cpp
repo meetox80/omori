@@ -75,6 +75,7 @@ static const Surface SURFACE_ORDER[SURFACE_COUNT] = {Surface::Screen, Surface::H
 
 static Texture g_surface_tex[SURFACE_COUNT];
 static C3D_RenderTarget* g_targets[SURFACE_COUNT];
+static bool g_target_built[SURFACE_COUNT];
 static void* g_depth[SURFACE_COUNT];
 static bool g_surface_gpu_dirty[SURFACE_COUNT];
 static bool g_surface_cpu_stale[SURFACE_COUNT];
@@ -645,9 +646,22 @@ static void delete_texture(C3D_Tex* tex) {
     if (linear) LightLock_Unlock(&g_alloc_lock);
 }
 
+static C3D_RenderTarget* create_target(int i) {
+    C3D_Tex* tex = &g_surface_tex[i].tex;
+    g_target_built[i] = !in_vram(tex->data);
+    if (!g_target_built[i]) return C3D_RenderTargetCreateFromTex(tex, GPU_TEXFACE_2D, 0, C3D_DEPTHTYPE(-1));
+    C3D_RenderTarget* target = (C3D_RenderTarget*)std::calloc(1, sizeof(C3D_RenderTarget));
+    if (target) C3D_FrameBufTex(&target->frameBuf, tex, GPU_TEXFACE_2D, 0);
+    return target;
+}
+
 static void delete_surface(int i) {
-    if (g_targets[i]) C3D_RenderTargetDelete(g_targets[i]);
+    if (g_targets[i]) {
+        if (g_target_built[i]) std::free(g_targets[i]);
+        else C3D_RenderTargetDelete(g_targets[i]);
+    }
     g_targets[i] = nullptr;
+    g_target_built[i] = false;
     free_buffer(g_depth[i]);
     g_depth[i] = nullptr;
     if (g_surface_tex[i].tex.data) delete_texture(&g_surface_tex[i].tex);
@@ -672,7 +686,7 @@ static bool create_surface(int i) {
     t.data = (uint32_t*)t.tex.data;
     t.owned = false;
     t.surface = i;
-    g_targets[i] = C3D_RenderTargetCreateFromTex(&t.tex, GPU_TEXFACE_2D, 0, C3D_DEPTHTYPE(-1));
+    g_targets[i] = create_target(i);
     if (!g_targets[i]) {
         delete_surface(i);
         return false;
@@ -1198,7 +1212,7 @@ void set_target(Surface s) {
 Surface current_target() { return g_target; }
 
 Texture* surface_texture(Surface s) { return &g_surface_tex[(int)s]; }
-int surface_width(Surface s) { return SURFACES[(int)s].w; }
+int surface_width(Surface s) { return s == Surface::Bottom && !g_bottom ? 0 : SURFACES[(int)s].w; }
 int surface_height(Surface s) { return SURFACES[(int)s].h; }
 
 void set_color_mask(uint32_t protect_rgb) {

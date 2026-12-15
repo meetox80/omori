@@ -814,7 +814,7 @@ void update_bottom() {
 }
 
 void render_bottom() {
-    if (!g_dirty) return;
+    if (!g_dirty || gfx::surface_width(gfx::Surface::Bottom) <= 0) return;
     g_dirty = false;
     gfx::Surface keep = gfx::current_target();
     gfx::set_target(gfx::Surface::Bottom);
