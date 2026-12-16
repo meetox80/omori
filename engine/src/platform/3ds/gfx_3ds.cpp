@@ -1172,24 +1172,7 @@ Texture* grab_screen() {
 
 static void clear_target(Surface s) {
     int i = (int)s;
-    if (in_vram(g_surface_tex[i].data)) {
-        C3D_RenderTargetClear(g_targets[i], g_depth[i] && in_vram(g_depth[i]) ? C3D_CLEAR_ALL : C3D_CLEAR_COLOR, 0x000000FF, 0xFF000000u);
-        return;
-    }
-    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
-    C3D_StencilTest(false, GPU_ALWAYS, 0, 0xFF, 0);
-    C3D_AlphaTest(false, GPU_ALWAYS, 0);
-    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
-    set_env(Env::Fill, 0);
-    apply_blend(Blend::Copy, false);
-    if (g_vtx_used + 6 > VTX_MAX) sync_gpu();
-    Vtx* v = g_vtx + g_vtx_used;
-    put_quad(v, 0, 0, (float)SURFACES[i].tw, (float)SURFACES[i].th, 0, 0, 0, 0, rgba(0, 0, 0, 255));
-    C3D_DrawArrays(GPU_TRIANGLES, g_vtx_used, 6);
-    g_vtx_used += 6;
-    g_batch_start = g_vtx_used;
-    mark_drawn(s);
-    C3D_DepthTest(false, GPU_ALWAYS, (GPU_WRITEMASK)write_mask());
+    C3D_RenderTargetClear(g_targets[i], g_depth[i] && in_vram(g_depth[i]) ? C3D_CLEAR_ALL : C3D_CLEAR_COLOR, 0x000000FF, 0xFF000000u);
 }
 
 void set_target(Surface s) {
