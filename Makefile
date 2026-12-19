@@ -121,9 +121,9 @@ ps2-toolchain: $(PS2DEV)/ee/bin/mips64r5900el-ps2-elf-gcc
 $(PS2DEV)/ee/bin/mips64r5900el-ps2-elf-gcc:
 	./scripts/setup-ps2dev.sh
 
-xbox360-toolchain: $(DEVKITXENON)/usr/lib/libfat.a
+xbox360-toolchain: $(DEVKITXENON)/usr/lib/libxenon-patch.id
 
-$(DEVKITXENON)/usr/lib/libfat.a:
+$(DEVKITXENON)/usr/lib/libxenon-patch.id: scripts/patches/libxenon-ehci-null-qtd.patch
 	./scripts/setup-xenon.sh
 
 vita3k: $(VITA3K)

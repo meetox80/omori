@@ -1,0 +1,23 @@
+diff --git a/libxenon/drivers/usb/tinyehci/ehci.c b/libxenon/drivers/usb/tinyehci/ehci.c
+index 487b33c..849002f 100644
+--- a/libxenon/drivers/usb/tinyehci/ehci.c
++++ b/libxenon/drivers/usb/tinyehci/ehci.c
+@@ -333,4 +333,5 @@ static void qh_end_transfer(struct ehci_hcd * ehci) {
+ 	struct ehci_qtd *qtd;
+ 	struct ehci_qh *qh = ehci->asyncqh;
++	struct ehci_urb *failed = NULL;
+ 	u32 token;
+ 	int error = 0;
+@@ -359,9 +360,9 @@ static void qh_end_transfer(struct ehci_hcd * ehci) {
+ 			ehci_dbg("\n");
+ 			error = -1;
++			failed = qtd->urb;
+ 		}
+ 	}
+-	if (error) {
+-		//dump_qh(ehci->asyncqh);
+-		qtd->urb->actual_length = error;
++	if (failed) {
++		failed->actual_length = error;
+ 	}
+ 	ehci->qtd_used = 0;
