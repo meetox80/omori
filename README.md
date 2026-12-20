@@ -2,7 +2,7 @@
 
 <h1 align="center">OMORI on your consoles</h1>
 
-<p align="center">An unofficial fan port with an engine written from scratch, for the PSP, PS Vita, 3DS, Wii, Wii U, PS3, PS2 and Xbox 360. Bring your own copy of the game and the builder turns it into a game for the console you pick.</p>
+<p align="center">An unofficial fan port with an engine written from scratch, for the PSP, PS Vita, 3DS, Wii, Wii U, PS3, PS2, Xbox 360 and Linux handhelds with PortMaster. Bring your own copy of the game and the builder turns it into a game for the console you pick.</p>
 
 <p align="center"><a href="https://omori.ox80.cc"><b>Build it in your browser at omori.ox80.cc</b></a></p>
 
@@ -45,8 +45,9 @@
 | PS3 | `OMORI.pkg`, about 2.2 GB | PS3 with custom firmware or PS3HEN | Package Manager, Install Package Files, from a FAT32 USB drive |
 | PS2 | `OMORI.iso`, about 2.8 GB | PS2 with Open PS2 Loader, or PCSX2 | Put the iso in OPL's `DVD` folder |
 | Xbox 360 | `xenon.elf` and an `omori` folder, about 2.2 GB | Xbox 360 with RGH or JTAG and XeLL, or with the [Peer Pressure](https://github.com/grimdoomer/Xbox360PeerPressure) softmod and its XeLL extra | Copy both to the root of a FAT32 USB drive and boot XeLL (with Peer Pressure, power on with the eject button) |
+| PortMaster | `OMORI.sh` and an `omori` folder, about 2.2 GB | A 64-bit Linux handheld with [PortMaster](https://portmaster.games/), like the R36S or Anbernic's 64-bit RG models | Copy both to the `ports` folder on the SD card (on muOS, `OMORI.sh` goes to `ROMS/Ports`) |
 
-Saves stay on the console when you update: next to the game on the PSP, Vita, 3DS, Wii and Wii U, in
+Saves stay on the console when you update: next to the game on the PSP, Vita, 3DS, Wii, Wii U and PortMaster handhelds, in
 `/dev_hdd0/game/OMRI00001/USRDIR/saves` on the PS3, and in an `OMORI` folder on the memory card in slot 1 on the PS2, and in `omori/saves` on the USB drive on the Xbox 360.
 
 > [!NOTE]
@@ -84,7 +85,7 @@ progress while it works. From a terminal:
 omori-builder path/to/OMORI -o out --target vita
 ```
 
-`--target` takes `psp` (the default), `vita`, `3ds`, `wii`, `wiiu`, `ps3`, `ps2` or `xbox360`. The game's files are encrypted, and the key
+`--target` takes `psp` (the default), `vita`, `3ds`, `wii`, `wiiu`, `ps3`, `ps2`, `xbox360` or `portmaster`. The game's files are encrypted, and the key
 comes from `Launch_OMORI.bat` or Steam's launch options. If it can't be found, pass it with `--key`.
 `--update-engine` swaps in a newer engine without converting the game again. `omori-builder --help` lists every
 option. The builder refuses game versions other than 1.0.8 and warns when a copy looks cracked.
@@ -224,24 +225,26 @@ The buttons follow the game's own gamepad layout.
 
 </details>
 
-| Action | PSP, Vita, PS3, PS2 | Xbox 360 | 3DS | Wii U GamePad, Pro Controller | Wii Remote (sideways) | Classic or GameCube controller |
-|---|---|---|---|---|---|---|
-| Move | D-pad (left stick on Vita, PS3 and PS2) | D-pad or left stick | D-pad or Circle Pad | D-pad or left stick | D-pad | D-pad or stick |
-| Confirm, talk | Cross | A | A | A | 2 | A |
-| Cancel | Circle | B | B | B | 1 | B |
-| Menu | Start | Start | Start | + | + | + or Start |
-| Tag (switch the leader) | Triangle | Y | X | X | A | X |
-| Run (hold) | Square | X | Y | Y | B | Y |
-| Page up and down, Q and W shortcuts | L and R | LB and RB, or LT and RT | L and R | L and R, or ZL and ZR | | L and R |
-| Tab | Select | Back | Select | − | − | − or Z |
+| Action | PSP, Vita, PS3, PS2 | Xbox 360 | PortMaster handhelds | 3DS | Wii U GamePad, Pro Controller | Wii Remote (sideways) | Classic or GameCube controller |
+|---|---|---|---|---|---|---|---|
+| Move | D-pad (left stick on Vita, PS3 and PS2) | D-pad or left stick | D-pad or left stick | D-pad or Circle Pad | D-pad or left stick | D-pad | D-pad or stick |
+| Confirm, talk | Cross | A | A | A | A | 2 | A |
+| Cancel | Circle | B | B | B | B | 1 | B |
+| Menu | Start | Start | Start | Start | + | + | + or Start |
+| Tag (switch the leader) | Triangle | Y | X | X | X | A | X |
+| Run (hold) | Square | X | Y | Y | Y | B | Y |
+| Page up and down, Q and W shortcuts | L and R | LB and RB, or LT and RT | L1 and R1, or L2 and R2 | L and R | L and R, or ZL and ZR | | L and R |
+| Tab | Select | Back | Select | Select | − | − | − or Z |
+
+On PortMaster handhelds, turn the left stick on in the game's options. Select and Start together quit the game.
 
 ## What's different from PC
 
 - **No Steam achievements.**
 - **No window shake.** On PC that effect moves the game window around, and a console has no window to move.
 - **No keyboard options.** Key rebinding, keyboard prompts, resolution and fullscreen are gone.
-- **Picture size follows the console.** The Vita, Wii, Wii U, PS3 and Xbox 360 keep the full 640x480 artwork; the Vita, Wii U, PS3 and Xbox 360 scale
-  it up sharply to the height of their screens (the Wii U on the TV and the GamePad at once) and the Wii shows it at its own 640x480. The PSP draws the game at 360x270, the
+- **Picture size follows the console.** The Vita, Wii, Wii U, PS3, Xbox 360 and PortMaster handhelds keep the full 640x480 artwork; the Vita, Wii U, PS3 and Xbox 360 scale
+  it up sharply to the height of their screens (the Wii U on the TV and the GamePad at once), PortMaster handhelds fit it to whatever screen they have, and the Wii shows it at its own 640x480. The PSP draws the game at 360x270, the
   3DS at 320x240 on the top screen and the PS2 at 320x240 line-doubled on the TV, with the artwork scaled down to
   match. Movies are converted to fit each console.
 - **The 3DS bottom screen shows the party and the items.** Tap a kid to tag them, or tap a snack or toy and then a kid to use it.
@@ -249,11 +252,11 @@ The buttons follow the game's own gamepad layout.
 
 ## Where it's at
 
-| | PSP | Vita | 3DS | Wii | Wii U | PS3 | PS2 | Xbox 360 |
-|---|---|---|---|---|---|---|---|---|
-| Builds | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| Plays in an emulator | PPSSPP | Vita3K | Azahar | Dolphin | Cemu | RPCS3 | Play! | Untested, because [Xenon](https://github.com/xenon-emu/xenon) is complete shit |
-| Real hardware | Runs | Runs | Runs | Runs | Untested | Runs | Runs | Untested |
+| | PSP | Vita | 3DS | Wii | Wii U | PS3 | PS2 | Xbox 360 | PortMaster |
+|---|---|---|---|---|---|---|---|---|---|
+| Builds | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Plays in an emulator | PPSSPP | Vita3K | Azahar | Dolphin | Cemu | RPCS3 | Play! | Untested, because [Xenon](https://github.com/xenon-emu/xenon) is complete shit | QEMU, running ArkOS |
+| Real hardware | Runs | Runs | Runs | Runs | Untested | Runs | Runs | Untested | Untested |
 
 Every map loads and every enemy group's battle starts on the desktop build, which runs the same engine and data.
 
@@ -261,18 +264,18 @@ Every map loads and every enemy group's battle starts on the desktop build, whic
 
 | Folder | What's in it |
 |---|---|
-| `engine/` | A C++ port of the RPG Maker MV runtime, the plugins and custom systems OMORI uses, and a JavaScript interpreter for the game's scripts. One renderer per console under `engine/src/platform/`: GU on the PSP, GXM on the Vita, citro3d on the 3DS, GX on the Wii, GX2 on the Wii U, RSX on the PS3, the GS on the PS2 and Xenos on the Xbox 360, plus SDL2 with a software renderer for testing on the desktop. |
+| `engine/` | A C++ port of the RPG Maker MV runtime, the plugins and custom systems OMORI uses, and a JavaScript interpreter for the game's scripts. One renderer per console under `engine/src/platform/`: GU on the PSP, GXM on the Vita, citro3d on the 3DS, GX on the Wii, GX2 on the Wii U, RSX on the PS3, the GS on the PS2, Xenos on the Xbox 360 and OpenGL ES 2 on PortMaster handhelds, plus SDL2 with a software renderer for testing on the desktop. |
 | `tools/builder/` | Decrypts your game files, scales and stores the artwork in the layout each console's GPU reads directly, packs maps, events and dialogue, converts the WebM movies, renders the fonts, makes the icons and menu art, and writes the console's own package next to the prebuilt engine. |
 | `web/` | The same builder compiled to WebAssembly, with a page around it. |
 
 ## Building from source
 
-You need `make`, `cmake`, a C and C++ compiler and `curl`. Each console's toolchain, zig (for `make release`),
+You need `make`, `cmake`, a C and C++ compiler and `curl`. Each console's toolchain, zig (for `make portmaster` and `make release`),
 wasi-sdk and the tailwindcss cli (both for `make web`) are downloaded into `_deps/` on first use.
 
 ```
 make engines          # build every console engine (downloads the toolchains the first time)
-make psp              # or vita, 3ds, wii, wiiu, ps3, ps2, xbox360: build one engine
+make psp              # or vita, 3ds, wii, wiiu, ps3, ps2, xbox360, portmaster: build one engine
 make builder          # build the builder for this machine (embeds every engine)
 make run              # run the builder (GAME=path/to/game, OUT=folder and TARGET=console are optional)
 make test             # run the builder unit tests

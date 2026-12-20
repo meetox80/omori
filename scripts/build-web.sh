@@ -5,7 +5,7 @@ sdk="${WASI_SDK:-$root/_deps/wasi-sdk}"
 tailwind="${TAILWIND:-$root/_deps/tailwindcss}"
 engines_dir="${ENGINES_DIR:-$root/build}"
 engines=("psp/EBOOT.PBP:psp" "vita/eboot.bin:vita" "vita/param.sfo:vita" "3ds/omori.3dsx:3ds" "3ds/omori-forwarder.elf:3ds" "wii/omori.dol:wii" "wiiu/omori.rpx:wiiu" "ps3/EBOOT.BIN:ps3"
-  "ps2/OMORI.ELF:ps2" "xenon/xenon.elf:xbox360")
+  "ps2/OMORI.ELF:ps2" "xenon/xenon.elf:xbox360" "portmaster/omori.aarch64:portmaster")
 src="$root/tools/builder"
 shared="$root/shared"
 engine_src="$root/engine/src"

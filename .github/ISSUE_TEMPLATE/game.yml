@@ -30,6 +30,7 @@ body:
         - PS2
         - PCSX2 or Play!
         - Xbox 360
+        - PortMaster handheld
     validations:
       required: true
 
@@ -37,7 +38,7 @@ body:
     id: firmware
     attributes:
       label: Firmware, loader or emulator version
-      placeholder: 6.61 PRO-C2, HENkaku Ensō 3.65, Luma3DS 13.3, Homebrew Channel 1.1.2, Aroma, Cemu 2.6, Evilnat 4.92, OPL 1.2.0, XeLL Reloaded, PPSSPP 1.18.1...
+      placeholder: 6.61 PRO-C2, HENkaku Ensō 3.65, Luma3DS 13.3, Homebrew Channel 1.1.2, Aroma, Cemu 2.6, Evilnat 4.92, OPL 1.2.0, XeLL Reloaded, ArkOS on an R36S, PPSSPP 1.18.1...
     validations:
       required: true
 
@@ -86,7 +87,7 @@ body:
     id: log
     attributes:
       label: Log
-      description: Attach log.txt from next to the game (PSP/GAME/OMORI, ux0:data/OMORI, 3ds/omori, apps/omori, /dev_hdd0/game/OMRI00001/USRDIR, omori on the Xbox 360's USB drive), or paste the end of it here. The PS2 build started from its iso doesn't write one.
+      description: Attach log.txt from next to the game (PSP/GAME/OMORI, ux0:data/OMORI, 3ds/omori, apps/omori, /dev_hdd0/game/OMRI00001/USRDIR, omori on the Xbox 360's USB drive, ports/omori on PortMaster handhelds), or paste the end of it here. The PS2 build started from its iso doesn't write one.
       render: text
 
   - type: textarea

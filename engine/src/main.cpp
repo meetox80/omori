@@ -46,6 +46,8 @@ int main(int argc, char** argv) {
     images::set_budget(256u << 20);
 #elif defined(__PPU__) || defined(XENON)
     images::set_budget(96u << 20);
+#elif defined(PORTMASTER)
+    images::set_budget(128u << 20);
 #elif defined(__PS2__)
     images::set_budget(std::clamp<size_t>(plat::heap_limit() > (22u << 20) ? plat::heap_limit() - (22u << 20) : 0, 2u << 20, 8u << 20));
 #elif defined(__3DS__)

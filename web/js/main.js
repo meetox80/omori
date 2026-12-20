@@ -10,11 +10,11 @@ const ui = Object.fromEntries(
   [
     "drop", "pick-folder", "pick-zip", "game-empty", "game-key", "key-drop", "pick-vdf", "cancel-key", "game-ready", "game-summary", "game-error", "replace-game", "remove-game",
     "import-status", "import-bar", "import-text", "build", "build-status", "build-bar", "build-text",
-    "log-box", "log", "build-error", "step-done", "download-zip", "download-eboot", "download-vita", "download-vpk", "download-3ds", "download-3dsx", "download-cia", "download-wii", "download-wiiu", "download-ps3", "download-ps2", "download-xbox360",
+    "log-box", "log", "build-error", "step-done", "download-zip", "download-eboot", "download-vita", "download-vpk", "download-3ds", "download-3dsx", "download-cia", "download-wii", "download-wiiu", "download-ps3", "download-ps2", "download-xbox360", "download-portmaster",
   ].map((id) => [id.replace(/-(\w)/g, (_, c) => c.toUpperCase()), document.getElementById(id)]),
 );
 
-const CONSOLES = { psp: "OMORI for PSP", vita: "OMORI for PS Vita", "3ds": "OMORI for 3DS", wii: "OMORI for Wii", wiiu: "OMORI for Wii U", ps3: "OMORI for PS3", ps2: "OMORI for PS2", xbox360: "OMORI for Xbox 360" };
+const CONSOLES = { psp: "OMORI for PSP", vita: "OMORI for PS Vita", "3ds": "OMORI for 3DS", wii: "OMORI for Wii", wiiu: "OMORI for Wii U", ps3: "OMORI for PS3", ps2: "OMORI for PS2", xbox360: "OMORI for Xbox 360", portmaster: "OMORI for PortMaster" };
 const CONSOLE_KEY = "omori-console";
 
 const state = {
@@ -277,13 +277,13 @@ function storedZip(entries) {
   const parts = [];
   const centrals = [];
   let offset = 0;
-  for (const { path, blob, crc } of entries) {
+  for (const { path, blob, crc, program } of entries) {
     const name = new TextEncoder().encode(path);
     const size = blob.size;
     const local = zipRecord(0x04034b50, [[2, 20], [2, 0], [2, 0], [2, time], [2, date], [4, crc], [4, size], [4, size], [2, name.length], [2, 0]]);
     const central = zipRecord(0x02014b50, [
-      [2, 20], [2, 20], [2, 0], [2, 0], [2, time], [2, date], [4, crc], [4, size], [4, size],
-      [2, name.length], [2, 0], [2, 0], [2, 0], [2, 0], [4, 0], [4, offset],
+      [2, program ? 0x0314 : 20], [2, 20], [2, 0], [2, 0], [2, time], [2, date], [4, crc], [4, size], [4, size],
+      [2, name.length], [2, 0], [2, 0], [2, 0], [2, 0], [4, program ? 0o100755 * 65536 : 0], [4, offset],
     ]);
     parts.push(local, name, blob);
     centrals.push(central, name);
@@ -305,7 +305,7 @@ function vpkBlob() {
 
 async function downloadBundle(name) {
   const entries = [];
-  for (const extra of state.output.extras) entries.push({ path: extra.path, blob: extra.blob, crc: await blobCrc(extra.blob) });
+  for (const extra of state.output.extras) entries.push({ path: extra.path, blob: extra.blob, crc: await blobCrc(extra.blob), program: /\.(sh|aarch64)$/.test(extra.path) });
   entries.push({ path: state.output.path, blob: await outputFile(), crc: state.output.crc });
   download(storedZip(entries), name);
 }
@@ -324,6 +324,10 @@ function downloadWiiu() {
 
 function downloadXbox360() {
   return downloadBundle("OMORI-Xbox360.zip");
+}
+
+function downloadPortmaster() {
+  return downloadBundle("OMORI-PortMaster.zip");
 }
 
 function downloadVpk() {
@@ -440,6 +444,7 @@ function setUpControls() {
   ui.downloadPs3.addEventListener("click", downloadPs3);
   ui.downloadPs2.addEventListener("click", downloadPs2);
   ui.downloadXbox360.addEventListener("click", downloadXbox360);
+  ui.downloadPortmaster.addEventListener("click", downloadPortmaster);
   for (const input of document.querySelectorAll('input[name="console"]')) {
     input.addEventListener("change", () => {
       if (input.checked) chooseConsole(input.value);

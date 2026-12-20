@@ -14,6 +14,12 @@ const OUTPUTS = {
   ps3: { name: "OMORI.pkg", path: "OMORI.pkg", args: ["--target", "ps3", "-o", "/out/OMORI.pkg"], extras: [], zipped: false },
   ps2: { name: "OMORI.iso", path: "OMORI.iso", args: ["--target", "ps2", "-o", "/out/OMORI.iso"], extras: [], zipped: false },
   xbox360: { name: "omori.pak", path: "omori/omori.pak", args: ["--target", "xbox360", "-o", "/out"], extras: ["xenon.elf"], split: true },
+  portmaster: {
+    name: "omori.pak",
+    path: "omori/omori.pak",
+    args: ["--target", "portmaster", "-o", "/out"],
+    extras: ["OMORI.sh", "omori/omori.aarch64", "omori/port.json", "omori/gameinfo.xml", "omori/cover.png"],
+  },
 };
 const MOVIES_DIR = "movies-done";
 

@@ -7,6 +7,7 @@
 #include "banner.h"
 #include "cia.h"
 #include "pack.h"
+#include "portmaster.h"
 #include "ps2disc.h"
 #include "ps3pkg.h"
 #include "snd0.h"
@@ -49,6 +50,8 @@ extern const unsigned char embedded_ps2_elf[];
 extern const size_t embedded_ps2_elf_size;
 extern const unsigned char embedded_xenon_elf[];
 extern const size_t embedded_xenon_elf_size;
+extern const unsigned char embedded_portmaster_elf[];
+extern const size_t embedded_portmaster_elf_size;
 
 static Blob embedded(TargetId id) {
     switch (id) {
@@ -60,6 +63,7 @@ static Blob embedded(TargetId id) {
         case TARGET_PS3: return (Blob){embedded_ps3_eboot, embedded_ps3_eboot_size};
         case TARGET_PS2: return (Blob){embedded_ps2_elf, embedded_ps2_elf_size};
         case TARGET_XENON: return (Blob){embedded_xenon_elf, embedded_xenon_elf_size};
+        case TARGET_PORTMASTER: return (Blob){embedded_portmaster_elf, embedded_portmaster_elf_size};
         default: return (Blob){NULL, 0};
     }
 }
@@ -275,7 +279,8 @@ static char* data_path(TargetId id, const char* out) {
         case TARGET_WIIU: return str_fmt("%s/wiiu/apps/omori/omori.pak", out);
         case TARGET_PS3: return str_ends_with_ci(out, ".pkg") ? xstrdup(out) : str_fmt("%s/OMORI.pkg", out);
         case TARGET_PS2: return str_ends_with_ci(out, ".iso") ? xstrdup(out) : str_fmt("%s/OMORI.iso", out);
-        case TARGET_XENON: return str_fmt("%s/omori/omori.pak", out);
+        case TARGET_XENON:
+        case TARGET_PORTMASTER: return str_fmt("%s/omori/omori.pak", out);
         default: return NULL;
     }
 }
@@ -334,6 +339,14 @@ Package* package_open(const char* out, const char* engine_path, Game* g, Node* a
                 fprintf(stderr, "error: the Xbox 360 engine is not a valid XeLL ELF\n");
                 ok = 0;
             }
+            break;
+        case TARGET_PORTMASTER:
+            ok = ok && read_engine(TARGET_PORTMASTER, engine_path, &p->elf);
+            if (ok && !portmaster_elf_check(p->elf.data, p->elf.len)) {
+                fprintf(stderr, "error: the PortMaster engine is not a valid aarch64 ELF\n");
+                ok = 0;
+            }
+            ok = ok && assets_build_portmaster_cover(g, atlas, &p->icon);
             break;
         default: ok = 0; break;
     }
@@ -432,6 +445,12 @@ int package_finish(Package* p) {
         free(elf);
         return ok;
     }
+    if (p->id == TARGET_PORTMASTER) {
+        int ok = portmaster_write(p->out, &p->elf, &p->icon);
+        if (!ok) fprintf(stderr, "error: cannot write the files in %s\n", p->out);
+        p->summary = str_fmt("%s/%s and %s/omori", p->out, PORTMASTER_SCRIPT, p->out);
+        return ok;
+    }
     if (p->id == TARGET_3DS) return write_cia(p);
     if (p->id == TARGET_PS3) {
         int ok = ps3pkg_finish(&p->ps3, p->data_path, p->pack_len, cpu_count());
@@ -492,6 +511,7 @@ const char* package_finish_text(void) {
         case TARGET_WIIU: return "Writing omori.wuhb";
         case TARGET_PS3: return "Sealing OMORI.pkg";
         case TARGET_XENON: return "Writing xenon.elf";
+        case TARGET_PORTMASTER: return "Writing OMORI.sh";
         default: return "Finishing up";
     }
 }
@@ -629,6 +649,12 @@ int package_update_engine(const char* file, const char* engine_path) {
         Buf rpx = {0};
         ok = read_engine(TARGET_WIIU, engine_path, &rpx) && wiiu_rpx_check(rpx.data, rpx.len) && wuhb_replace_rpx(file, rpx.data, rpx.len);
         buf_free(&rpx);
+    } else if (str_ends_with_ci(file, ".aarch64") && !memcmp(magic, "\x7f" "ELF", 4)) {
+        fclose(f);
+        target_set(target_get(TARGET_PORTMASTER));
+        Buf elf = {0};
+        ok = read_engine(TARGET_PORTMASTER, engine_path, &elf) && portmaster_elf_check(elf.data, elf.len) && portmaster_write_program(file, elf.data, elf.len);
+        buf_free(&elf);
     } else if (str_ends_with_ci(file, ".elf") && !memcmp(magic, "\x7f" "ELF", 4)) {
         fclose(f);
         target_set(target_get(TARGET_XENON));
@@ -663,6 +689,7 @@ const char* package_out_prompt(void) {
         case TARGET_PS3: return "Choose where to save it: a USB drive formatted as FAT32, or any folder (OMORI.pkg will be created inside)";
         case TARGET_PS2: return "Choose where to save it: the DVD folder of your Open PS2 Loader drive, or any folder (OMORI.iso will be created inside)";
         case TARGET_XENON: return "Choose where to save it: a USB drive formatted as FAT32, or any folder (xenon.elf and an omori folder will be created inside)";
+        case TARGET_PORTMASTER: return "Choose where to save it: the ports folder on your handheld's SD card, or any folder (OMORI.sh and an omori folder will be created inside)";
         default: return "Choose where to save it: your memory stick, or any folder (a PSP folder will be created inside)";
     }
 }
@@ -696,6 +723,11 @@ char* package_done_message(const char* out) {
             return str_fmt("Done!\n\nIn %s you will find xenon.elf and an omori folder.\n\n1. Copy both to the root of a FAT32 USB drive, if they are not "
                            "on one already.\n2. Plug the drive into an Xbox 360 with RGH or JTAG and boot XeLL. It loads xenon.elf from the drive and "
                            "OMORI starts. Saves go to the omori folder on the drive.",
+                           out);
+        case TARGET_PORTMASTER:
+            return str_fmt("Done!\n\nIn %s you will find OMORI.sh and an omori folder.\n\n1. Copy both to the ports folder on your handheld's SD card, if they "
+                           "are not there already. On muOS, the omori folder goes to ports and OMORI.sh to ROMS/Ports.\n2. Refresh the game list and start "
+                           "OMORI from Ports. PortMaster has to be installed. Saves go to the saves folder inside omori.",
                            out);
         case TARGET_3DS:
             return str_fmt("Done!\n\nIf you picked your SD card, OMORI is ready to play from the Homebrew Launcher. Otherwise copy the 3ds folder from\n%s\nto "

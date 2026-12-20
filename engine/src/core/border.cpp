@@ -174,7 +174,11 @@ static void prepare() {
     if (g_ready.theme == (int)g_theme) return;
     discard();
     Layout l = layout();
-    bool ok = l.nbars && (g_theme == Theme::Headspace ? compose_space(l, g_ready) : compose_painted(l, g_theme, g_ready));
+    if (!l.nbars) {
+        g_failed = (int)g_theme;
+        return;
+    }
+    bool ok = g_theme == Theme::Headspace ? compose_space(l, g_ready) : compose_painted(l, g_theme, g_ready);
     if (ok) {
         g_ready.theme = (int)g_theme;
         return;

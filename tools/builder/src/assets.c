@@ -914,3 +914,13 @@ int assets_build_wiiu_art(Game* g, Node* atlas, Buf* icon, Buf* tv, Buf* drc) {
     title_art_free(&t);
     return ok;
 }
+
+int assets_build_portmaster_cover(Game* g, Node* atlas, Buf* png) {
+    TitleArt t;
+    if (!title_art(g, atlas, &t)) return 0;
+    Image* cover = fit_rgb(t.scene, 640, 480, 0xFFFFFF);
+    int ok = png_encode(cover, 0, png);
+    img_free(cover);
+    title_art_free(&t);
+    return ok;
+}

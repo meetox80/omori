@@ -33,6 +33,7 @@ body:
         - PS3
         - PS2
         - Xbox 360
+        - PortMaster
     validations:
       required: true
 

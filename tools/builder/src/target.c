@@ -11,6 +11,7 @@ static const Target TARGETS[TARGET_COUNT] = {
     {TARGET_PS3, "ps3", "PS3", 1.0, 1.0, 1.0, 4096, TEX_ARGB, 640, 480},
     {TARGET_PS2, "ps2", "PS2", 0.5, 0.5, 0.5, 512, TEX_GS, 320, 240},
     {TARGET_XENON, "xbox360", "Xbox 360", 1.0, 1.0, 1.0, 4096, TEX_ARGB, 640, 480},
+    {TARGET_PORTMASTER, "portmaster", "PortMaster", 1.0, 1.0, 1.0, 2048, TEX_LINEAR, 640, 480},
 };
 
 const Target* g_target = &TARGETS[TARGET_PSP];
