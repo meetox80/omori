@@ -67,11 +67,11 @@ constexpr int BOTTOM_SPAN = (int)(profile::SCALE_X / BOTTOM_SCALE + 0.5f);
 
 static const SurfaceInfo SURFACES[SURFACE_COUNT] = {
     {SW, SH, STW, STH, GPU_RGBA8, true, true, true},           {SW, SH, STW, STH, GPU_RGBA8, true, true, false},
-    {HALF_W, HALF_H, HTW, HTH, GPU_RGBA8, true, true, true},   {HALF_W, HALF_H, HTW, HTH, GPU_RGBA8, true, true, true},
-    {HALF_W, HALF_H, HTW, HTH, GPU_RGBA8, true, true, true},   {SW, SH, STW, STH, GPU_RGB565, false, false, false},
-    {SW, SH, STW, STH, GPU_RGBA8, true, false, false}};
-static const Surface SURFACE_ORDER[SURFACE_COUNT] = {Surface::Screen, Surface::Half0, Surface::Half1, Surface::Half2,
-                                                     Surface::Grab,   Surface::Wide,  Surface::Bottom};
+    {HALF_W, HALF_H, HTW, HTH, GPU_RGBA8, true, true, false},  {HALF_W, HALF_H, HTW, HTH, GPU_RGBA8, true, true, false},
+    {HALF_W, HALF_H, HTW, HTH, GPU_RGBA8, true, true, false},  {SW, SH, STW, STH, GPU_RGB565, false, false, false},
+    {SW, SH, STW, STH, GPU_RGBA8, true, true, false}};
+static const Surface SURFACE_ORDER[SURFACE_COUNT] = {Surface::Screen, Surface::Grab,  Surface::Bottom, Surface::Half0,
+                                                     Surface::Half1,  Surface::Half2, Surface::Wide};
 
 static Texture g_surface_tex[SURFACE_COUNT];
 static C3D_RenderTarget* g_targets[SURFACE_COUNT];
