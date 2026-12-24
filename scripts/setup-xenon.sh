@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-libxenon_rev="7d75a30f81381f48fcaaa758290a2b9d144a8fd1"
+libxenon_rev="b50ea3a32f807886d8aca6c4de4f09b0f6d6c72a"
 export DEVKITXENON="$root/_deps/xenon"
 export PATH="$DEVKITXENON/bin:$DEVKITXENON/usr/bin:$PATH"
 portlibs="$DEVKITXENON/usr"
@@ -11,17 +11,14 @@ trap 'rm -rf "$tmp"' EXIT
 
 git clone -q https://github.com/Free60Project/libxenon "$tmp/libxenon"
 git -C "$tmp/libxenon" checkout -q "$libxenon_rev"
-patch_file="$root/scripts/patches/libxenon-ehci-null-qtd.patch"
-patch_id="$libxenon_rev-$(cksum <"$patch_file" | cut -d' ' -f1)"
-patch_stamp="$portlibs/lib/libxenon-patch.id"
-git -C "$tmp/libxenon" apply "$patch_file"
+rev_stamp="$portlibs/lib/libxenon.rev"
 build() { (cd "$tmp/libxenon/toolchain" && FREE60_DOCKER_BUILD=true PREFIX="$DEVKITXENON" PARALLEL="-j$jobs" ./build-xenon-toolchain "$1") || { tail -40 "$tmp/libxenon/toolchain/build.log"; exit 1; }; }
 
 if [ ! -x "$DEVKITXENON/bin/xenon-g++" ]; then
   mkdir -p "$DEVKITXENON"
   build toolchain
 fi
-if [ ! -f "$portlibs/lib/libxenon.a" ] || [ "$(cat "$patch_stamp" 2>/dev/null)" != "$patch_id" ]; then
+if [ ! -f "$portlibs/lib/libxenon.a" ] || [ "$(cat "$rev_stamp" 2>/dev/null)" != "$libxenon_rev" ]; then
   build libxenon
 fi
 
@@ -46,5 +43,5 @@ if [ ! -f "$portlibs/lib/libfat.a" ]; then
   git clone -q --depth 1 https://github.com/Free60Project/fat-xenon "$tmp/fat-xenon"
   (make -C "$tmp/fat-xenon" && make -C "$tmp/fat-xenon" install) >"$tmp/fat.log" 2>&1 || { tail -40 "$tmp/fat.log"; exit 1; }
 fi
-echo "$patch_id" >"$patch_stamp"
+echo "$libxenon_rev" >"$rev_stamp"
 "$DEVKITXENON/bin/xenon-gcc" --version | head -1
