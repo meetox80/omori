@@ -327,7 +327,8 @@ static uint16_t half(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); 
 
 static Sprite power_line() {
     constexpr int FIRST_ROW = 18, COLS = 14, ROWS = 12, TILE = 32;
-    Sprite out;
+    Sprite out = images::exists("border", "skyline") ? load_sprite("border", "skyline") : Sprite();
+    if (!out.empty()) return out;
     Document doc;
     if (!doc.load_data("maps/map013.bin")) return out;
     const Value& t = doc.root()["tiled"];

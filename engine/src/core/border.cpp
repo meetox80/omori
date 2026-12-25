@@ -109,7 +109,7 @@ static void add_faces(uint8_t* levels, int aw, int ah) {
 }
 
 static bool compose_space(const Layout& l, Ready& out) {
-    Image* img = images::get(FOLDER, NAME);
+    Image* img = artwork(FOLDER, NAME);
     if (!img || img->w <= 0 || img->h <= 0) return false;
     int kx = (int)render::span_x(img), ky = (int)render::span_y(img);
     int aw = img->w * kx, ah = img->h * ky;

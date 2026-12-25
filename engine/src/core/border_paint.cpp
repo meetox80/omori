@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "image.h"
@@ -47,9 +49,18 @@ bool Sprite::create(int width, int height) {
     return true;
 }
 
-Sprite load_sprite(const char* folder, const char* name, int x, int y, int w, int h) {
+static Image* border_copy(const char* folder, const char* name) {
+    std::string path = std::string("border/") + folder;
+    return images::exists(path, name) ? images::get(path, name) : nullptr;
+}
+
+Image* artwork(const char* folder, const char* name) {
+    Image* img = border_copy(folder, name);
+    return img ? img : images::get(folder, name);
+}
+
+static Sprite cut(Image* img, int x, int y, int w, int h) {
     Sprite s;
-    Image* img = images::get(folder, name);
     if (!img || img->w <= 0 || img->h <= 0) return s;
     float fx = img->fx > 0 ? img->fx : 1, fy = img->fy > 0 ? img->fy : 1;
     int sx = (int)std::lround(x * fx), sy = (int)std::lround(y * fy);
@@ -61,6 +72,11 @@ Sprite load_sprite(const char* folder, const char* name, int x, int y, int w, in
     s.ow = (float)sw / fx;
     s.oh = (float)sh / fy;
     return s;
+}
+
+Sprite load_sprite(const char* folder, const char* name, int x, int y, int w, int h) {
+    Sprite s = cut(border_copy(folder, name), x, y, w, h);
+    return s.empty() ? cut(images::get(folder, name), x, y, w, h) : std::move(s);
 }
 
 Sprite trimmed(Sprite s) {

@@ -423,6 +423,40 @@ static void test_layouts(void) {
     target_set(keep);
 }
 
+static void test_border_art(void) {
+    const Target* keep = g_target;
+    target_set(target_get(TARGET_3DS));
+    Image* sheet = img_new(216, 324);
+    for (int i = 0; i < 216 * 324; i++) {
+        uint8_t* p = sheet->px + i * 4;
+        p[0] = (uint8_t)(i % 216);
+        p[1] = (uint8_t)(i / 216);
+        p[2] = 40;
+        p[3] = 255;
+    }
+    Buf out = {0};
+    CHECK(tex_from_image_scaled(sheet, 1.0, 1.0, 108, &out));
+    CHECK(rd16(out.data + 8) == 216 && rd16(out.data + 10) == 324 && rd16(out.data + 12) == 216 && rd16(out.data + 14) == 324);
+    CHECK(rd16(out.data + 16) == 6);
+    const uint8_t* e = out.data + 20 + 3 * 24;
+    int stride = rd16(e + 8), rows = rd16(e + 10);
+    CHECK(rd16(e) == 108 && rd16(e + 2) == 108 && rd16(e + 4) == 108 && rd16(e + 6) == 108 && stride == 128 && rows == 128);
+    uint8_t* raw = xmalloc(rd32(e + 20));
+    mz_ulong len = rd32(e + 20);
+    CHECK(mz_uncompress(raw, &len, out.data + rd32(e + 12), rd32(e + 16)) == MZ_OK);
+    int same = 1;
+    for (int y = 0; y < 108; y++)
+        for (int x = 0; x < 108; x++) same &= layout_texel(TEX_PICA, raw, x, y, stride, rows) == (0xFF280000u | (uint32_t)(108 + y) << 8 | (uint32_t)(108 + x));
+    CHECK(same);
+    free(raw);
+    buf_free(&out);
+    CHECK(tex_from_image_scaled(sheet, 1.0, 0.5, 0, &out));
+    CHECK(rd16(out.data + 8) == 216 && rd16(out.data + 10) == 162 && rd16(out.data + 12) == 216 && rd16(out.data + 14) == 324);
+    buf_free(&out);
+    img_free(sheet);
+    target_set(keep);
+}
+
 static void test_face_chunks(void) {
     Image* face = img_new(424, 212);
     for (int i = 0; i < 424 * 212; i++) {
@@ -1021,6 +1055,7 @@ static void test_adpcm(void) {
 int main(void) {
     test_crypto();
     test_layouts();
+    test_border_art();
     test_face_chunks();
     test_t8_alt();
     test_3dsx_pack();

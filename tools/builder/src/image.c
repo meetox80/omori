@@ -988,6 +988,22 @@ int tex_from_image(const Image* straight, int cells_x, int cells_y, int cell_chu
     return ok;
 }
 
+int tex_from_image_scaled(const Image* straight, double sx, double sy, int block, Buf* out) {
+    int w = py_round(straight->w * sx), h = py_round(straight->h * sy);
+    if (w < 1) w = 1;
+    if (h < 1) h = 1;
+    Image* pm = img_clone(straight);
+    img_premultiply(pm);
+    if (pm->w != w || pm->h != h) {
+        Image* res = img_resize(pm, w, h, FILTER_BOX);
+        img_free(pm);
+        pm = res;
+    }
+    int ok = tex_encode_blocks(pm, straight->w, straight->h, block, block, out);
+    img_free(pm);
+    return ok;
+}
+
 int tex_from_png(const uint8_t* png, size_t len, int cells_x, int cells_y, Buf* out) {
     Image* img = img_load_png(png, len);
     if (!img) return 0;

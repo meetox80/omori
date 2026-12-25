@@ -389,7 +389,34 @@ static int cell_gid(const Node* data, size_t i) {
     return v && v->type == N_NUM ? (int)v->num : 0;
 }
 
-static Node* build_tiled(Game* g, Node* tm, int map_id, Buf* tex, char** err) {
+static int build_skyline(const MapTs* mts, const RectList* rl, const int* table_rect, int ntable, const Node* layers, int width, int height, Buf* out) {
+    enum { FIRST_ROW = 18, COLS = 14, ROWS = 12, TILE = 32, FIRST_LAYER = 6, LAST_LAYER = 8, LAST_LAYER_ROW = 7 };
+    if (width < COLS || height < FIRST_ROW + ROWS || layers->count <= LAST_LAYER) return 0;
+    Image* art = img_new(COLS * TILE, ROWS * TILE);
+    for (int layer = FIRST_LAYER; layer <= LAST_LAYER; layer++) {
+        const Node* cells = layers->items[layer]->items[6];
+        for (int cy = layer == LAST_LAYER ? LAST_LAYER_ROW : 0; cy < ROWS; cy++) {
+            for (int cx = 0; cx < COLS; cx++) {
+                const uint8_t* c = (const uint8_t*)cells->str + ((size_t)(FIRST_ROW + cy) * (size_t)width + (size_t)cx) * 2;
+                int v = c[0] | c[1] << 8;
+                if (!v || v > ntable || table_rect[v - 1] < 0) continue;
+                const Rect* r = &rl->items[table_rect[v - 1]];
+                const Tileset* t = mts[r->ts].ts;
+                if (!t->img || r->local < 0 || r->local >= t->count) continue;
+                int x0 = (r->local % t->columns) * t->tw, y0 = (r->local / t->columns) * t->th;
+                if (x0 + t->tw > t->img->w || y0 + t->th > t->img->h) continue;
+                Image* tile = img_crop(t->img, x0, y0, x0 + t->tw, y0 + t->th);
+                img_alpha_composite(art, tile, cx * TILE, cy * TILE);
+                img_free(tile);
+            }
+        }
+    }
+    int ok = tex_from_image_scaled(art, 1.0, 0.5, 0, out);
+    img_free(art);
+    return ok;
+}
+
+static Node* build_tiled(Game* g, Node* tm, int map_id, Buf* tex, Buf* skyline, char** err) {
     int W = (int)node_numv(node_get(tm, "width"), 0), H = (int)node_numv(node_get(tm, "height"), 0);
     int size = W * H;
     Node* tsl = node_get(tm, "tilesets");
@@ -584,6 +611,7 @@ static Node* build_tiled(Game* g, Node* tm, int map_id, Buf* tex, char** err) {
         }
         buf_free(&cells);
     }
+    if (skyline && !build_skyline(mts, &rl, table_rect, ntable, layers_out, W, H, skyline) && !*err) *err = str_fmt("map %d: could not build the border skyline", map_id);
     Level levels[16];
     int nlev = 0;
     level_get(levels, &nlev, 0, size);
@@ -779,7 +807,7 @@ static void collect_text(const Node* v, Buf* text) {
     }
 }
 
-int maps_build_one(Game* g, int id, Buf* bin, Buf* tex, Buf* text, char** err) {
+int maps_build_one(Game* g, int id, Buf* bin, Buf* tex, Buf* text, Buf* skyline, char** err) {
     *err = NULL;
     char* path = str_fmt("data/Map%03d.json", id);
     Node* m = game_json_opt(g, path);
@@ -794,7 +822,7 @@ int maps_build_one(Game* g, int id, Buf* bin, Buf* tex, Buf* text, char** err) {
     Node* root = node_obj();
     node_set(root, "id", node_num(id));
     if (tm) {
-        Node* tiled = build_tiled(g, tm, id, tex, err);
+        Node* tiled = build_tiled(g, tm, id, tex, skyline, err);
         node_set(root, "tiled", tiled);
         node_free(tm);
         Node* w = node_get(tiled, "w");

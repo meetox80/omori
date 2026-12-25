@@ -94,6 +94,7 @@ typedef struct {
     int* ids;
     PackEntry** bins;
     PackEntry** texs;
+    PackEntry* skyline;
     Buf* texts;
     Pack* pack;
 } MapJobs;
@@ -101,7 +102,8 @@ typedef struct {
 static void map_job(void* ctx, int i) {
     MapJobs* mj = ctx;
     char* err = NULL;
-    if (!maps_build_one(mj->game, mj->ids[i], &mj->bins[i]->data, &mj->texs[i]->data, &mj->texts[i], &err)) {
+    PackEntry* skyline = mj->ids[i] == SKYLINE_MAP ? mj->skyline : NULL;
+    if (!maps_build_one(mj->game, mj->ids[i], &mj->bins[i]->data, &mj->texs[i]->data, &mj->texts[i], skyline ? &skyline->data : NULL, &err)) {
         mj->bins[i]->error = str_fmt("map %d: missing data", mj->ids[i]);
     } else if (err) {
         on_problem(err);
@@ -109,6 +111,7 @@ static void map_job(void* ctx, int i) {
     free(err);
     pack_ready(mj->pack, mj->bins[i]);
     pack_ready(mj->pack, mj->texs[i]);
+    if (skyline) pack_ready(mj->pack, skyline);
 }
 
 static int build_maps(Game* g, Node* infos, Pack* pack, int jobs, Buf* text) {
@@ -141,6 +144,10 @@ static int build_maps(Game* g, Node* infos, Pack* pack, int jobs, Buf* text) {
         free(a);
         free(b);
     }
+    int has_skyline = 0;
+    for (int i = 0; i < n; i++) has_skyline |= g_target->id == TARGET_3DS && ids[i] == SKYLINE_MAP;
+    if (has_skyline) pack_add(pack, "border/skyline.tex");
+    mj.skyline = has_skyline ? &pack->items[first + n * 2] : NULL;
     for (int i = 0; i < n; i++) {
         mj.bins[i] = &pack->items[first + i * 2];
         mj.texs[i] = &pack->items[first + i * 2 + 1];

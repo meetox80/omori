@@ -40,9 +40,44 @@ char* asset_key(const char* logical, const char* ext) {
 }
 
 typedef struct {
+    const char* key;
+    double sx, sy;
+    int block;
+} BorderArt;
+
+static const BorderArt BORDER_ART[] = {
+    {"img/system/itemimportant.tex", 1.0, 1.0, 108},
+    {"img/system/itemweapon.tex", 1.0, 1.0, 108},
+    {"img/system/itemcharms.tex", 1.0, 1.0, 108},
+    {"img/system/itemconsumables.tex", 1.0, 1.0, 108},
+    {"img/system/iconset.tex", 1.0, 1.0, 128},
+    {"img/characters/dw_objects_wsnb.tex", 1.0, 1.0, 128},
+    {"img/characters/dw_objects.tex", 1.0, 1.0, 128},
+    {"img/characters/dw_mirror.tex", 1.0, 1.0, 128},
+    {"img/characters/!fa_objects_2.tex", 1.0, 1.0, 128},
+    {"img/characters/fa_flowers.tex", 1.0, 1.0, 128},
+    {"img/parallaxes/!polaroidbg_fa_day.tex", 1.0, 0.5, 0},
+    {"img/parallaxes/sunset_sky.tex", 1.0, 0.5, 0},
+    {"img/parallaxes/fa_sky_night.tex", 1.0, 1.0, 0},
+    {"img/parallaxes/!bg_remina.tex", 1.0, 0.5, 0},
+    {"img/parallaxes/red_hands_parallax.tex", 1.0, 0.5, 0},
+    {"img/parallaxes/save_menu_bg.tex", 1.0, 0.5, 0},
+    {"img/parallaxes/space_parallax.tex", 1.0, 0.5, 0},
+};
+
+static const BorderArt* border_art(const char* key) {
+    if (g_target->id != TARGET_3DS) return NULL;
+    for (size_t i = 0; i < sizeof(BORDER_ART) / sizeof(BORDER_ART[0]); i++) {
+        if (!strcmp(BORDER_ART[i].key, key)) return &BORDER_ART[i];
+    }
+    return NULL;
+}
+
+typedef struct {
     Game* game;
     char* stored;
     char* logical;
+    const BorderArt* border;
     Node* atlas_entry;
     PackEntry* entry;
     Pack* pack;
@@ -174,6 +209,12 @@ static void image_job_body(ImageJob* job) {
             job->entry->error = str_fmt("%s: not a png", job->stored);
             return;
         }
+    }
+    if (job->border) {
+        if (!tex_from_image_scaled(img, job->border->sx, job->border->sy, job->border->block, &job->entry->data))
+            job->entry->error = str_fmt("%s: could not convert for the border", job->logical);
+        img_free(img);
+        return;
     }
     int cx, cy;
     cell_grid(job->logical, img->w, img->h, &cx, &cy);
@@ -310,6 +351,19 @@ int assets_build_images(Game* g, Node* db, Node* atlas, Pack* pack, int jobs) {
         n++;
     }
     str_list_free(files, nfiles);
+    int plain = n;
+    for (int i = 0; i < plain; i++) {
+        const BorderArt* border = border_art(keys[i]);
+        if (!border) continue;
+        list = xrealloc(list, sizeof(ImageJob) * (size_t)(n + 1));
+        keys = xrealloc(keys, sizeof(char*) * (size_t)(n + 1));
+        list[n] = list[i];
+        list[n].stored = list[i].stored ? xstrdup(list[i].stored) : NULL;
+        list[n].logical = xstrdup(list[i].logical);
+        list[n].border = border;
+        keys[n] = str_fmt("border/%s", keys[i]);
+        n++;
+    }
     for (int i = 0; i < n; i++) {
         list[i].order = i;
         list[i].key = keys[i];
@@ -347,7 +401,7 @@ int assets_build_images(Game* g, Node* db, Node* atlas, Pack* pack, int jobs) {
     free(g_sheets);
     g_sheets = NULL;
     g_nsheets = 0;
-    return n;
+    return plain;
 }
 
 static int audio_known(const uint8_t* d, size_t n) {

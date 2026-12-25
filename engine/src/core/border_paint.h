@@ -4,6 +4,8 @@
 
 #include "../platform/gfx.h"
 
+struct Image;
+
 namespace border {
 
 struct Rgb {
@@ -25,6 +27,7 @@ struct Sprite {
     bool empty() const { return !px; }
 };
 
+Image* artwork(const char* folder, const char* name);
 Sprite load_sprite(const char* folder, const char* name, int x = 0, int y = 0, int w = 0, int h = 0);
 Sprite trimmed(Sprite s);
 void ink(Sprite& s, Rgb color);
