@@ -633,6 +633,18 @@ static bool old_2ds() {
     return found && model == CFG_MODEL_2DS;
 }
 
+static bool in_emulator() {
+    s64 id = 0;
+    return R_SUCCEEDED(svcGetSystemInfo(&id, 0x20000, 0)) && id != 0;
+}
+
+static void set_wide_height() {
+    if (!in_emulator()) return;
+    u32 size = (800u << 16) | 240u;
+    Result r = GSPGPU_WriteHWRegs(0x40045C, &size, sizeof(size));
+    if (R_FAILED(r)) plat::log("gfx: wide height failed %08lX", (unsigned long)r);
+}
+
 static void free_buffer(void* p) {
     if (!p) return;
     if (in_vram(p)) vramFree(p);
@@ -720,7 +732,10 @@ void init() {
     gfxInitDefault();
     gfxSet3D(false);
     g_wide_mode = !old_2ds();
-    if (g_wide_mode) gfxSetWide(true);
+    if (g_wide_mode) {
+        gfxSetWide(true);
+        set_wide_height();
+    }
     C3D_Init(CMDBUF_BYTES);
     aptHook(&g_apt_cookie, apt_hook, nullptr);
     g_top = C3D_RenderTargetCreate(240, g_wide_mode ? 800 : 400, GPU_RB_RGBA8, C3D_DEPTHTYPE(-1));
