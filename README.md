@@ -288,6 +288,8 @@ make help             # every target
 Plain `make` builds every engine and the builder. The Vita, Wii U, PS3 and Xbox 360 shaders are checked in; `make vita-shaders`,
 `make wiiu-shaders`, `make ps3-shaders` and `make xbox360-shaders` rebuild them.
 
+AI disclosure: see [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
+
 ## License
 
 All rights reserved; this is not open source. You may build and run it for your own personal use, but you may not
